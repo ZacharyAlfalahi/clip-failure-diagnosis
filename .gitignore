@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+dashboard/mock_data/review_actions.json
+CLAUDE.md
