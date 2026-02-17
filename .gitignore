@@ -1,0 +1,14 @@
+# Ignore the actual images
+images/
+
+# Ignore the FAISS index files (they can get very large)
+vector.index
+vector.index.paths
+
+# Ignore Python's internal folders
+__pycache__/
+*.pyc
+
+# Ignore virtual environments
+venv/
+.env
