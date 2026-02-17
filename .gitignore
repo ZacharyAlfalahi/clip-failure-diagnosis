@@ -1,0 +1,22 @@
+# Images dataset
+images/
+
+# FAISS index files
+*.index
+*.index.paths
+*.bin
+
+# Pickle data files
+*.pkl
+
+# Python
+__pycache__/
+*.pyc
+
+# Virtual environments
+venv/
+.env
+
+# IDE
+.vscode/
+.idea/
