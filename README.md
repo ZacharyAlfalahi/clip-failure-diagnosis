@@ -42,7 +42,7 @@ This produces `image_data.pkl`, `image_metadata.pkl`, and `image_faiss_index.bin
 ## Usage
 
 ```bash
-python rag_tagger.py image.jpg --top-k 5 --model gpt-4o-mini
+python rag_tagger.py image.jpg --top-k 5 --model gpt-4o-mini --output result.json
 ```
 
 Output:
