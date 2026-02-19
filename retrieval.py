@@ -13,7 +13,7 @@ import config
 faiss.omp_set_num_threads(1)
 
 # Load the same model used for creating embeddings
-model = SentenceTransformer("clip-ViT-B-32")
+model = SentenceTransformer(config.MODEL_NAME)
 index_path = config.INDEX_PATH
 
 # Load the FAISS index
