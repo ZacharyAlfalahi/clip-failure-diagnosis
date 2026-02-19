@@ -1,7 +1,10 @@
 import fiftyone.zoo as foz
-import fiftyone as fo
 import os
 import json
+import pickle 
+
+import config
+
 
 def extract_data():
     dataset = foz.load_zoo_dataset(
@@ -9,15 +12,15 @@ def extract_data():
         split="train",
         label_types=["detections", "segmentations"],
         # classes=["person", "car", "truck", "traffic light"],
-        max_samples=500,
+        max_samples=config.SAMPLE_SIZE,
         shuffle=True,
         seed=42,
-        dataset_dir=os.getcwd()
     )
     
     # Load COCO annotations to get captions
-    annotations_path = os.path.join(os.getcwd(), "coco-2017/train/labels.json")
-    captions_path = os.path.join(os.getcwd(), "coco-2017/raw/annotations/captions_train2017.json")
+    fiftyone_dir = os.path.expanduser("~/fiftyone/coco-2017/")
+    annotations_path = os.path.join(fiftyone_dir, "train/labels.json")
+    captions_path = os.path.join(fiftyone_dir, "raw/captions_train2017.json")
     
     # Load captions from COCO annotations
     image_captions = {}
@@ -57,22 +60,22 @@ def extract_data():
         
         # Extract detections (bounding boxes)
         detections = []
-        if sample.ground_truth is not None:
-            for detection in sample.ground_truth.detections:
+        if sample.detections is not None:
+            for detection in sample.detections.detections:
                 detections.append({
                     "label": detection.label,
                     "bounding_box": detection.bounding_box,
-                    "confidence": detection.confidence if hasattr(detection, 'confidence') else None
+                    "confidence": detection.confidence if hasattr(detection, "confidence") else None
                 })
         
         # Extract segmentations if available
         segmentations = []
-        if hasattr(sample, 'segmentations') and sample.segmentations is not None:
+        if sample.segmentations is not None:
             for seg in sample.segmentations.detections:
                 segmentations.append({
                     "label": seg.label,
-                    "mask": seg.mask if hasattr(seg, 'mask') else None,
-                    "bounding_box": seg.bounding_box if hasattr(seg, 'bounding_box') else None
+                    "mask": seg.mask if hasattr(seg, "mask") else None,
+                    "bounding_box": seg.bounding_box if hasattr(seg, "bounding_box") else None
                 })
         
         # Store all data for this image
@@ -93,11 +96,10 @@ def extract_data():
 # Execute the function
 image_data, dataset = extract_data()
 
-# Example: Access data for a specific image
-for image_id, data in list(image_data.items())[:2]:  # Show first 2 images
-    print(f"\nSample ID: {image_id}")
-    print(f"COCO Image ID: {data['coco_image_id']}")
-    print(f"Path: {data['image_path']}")
-    print(f"Captions ({len(data['captions'])}): {data['captions']}")
-    print(f"Number of detections: {len(data['detections'])}")
-    print(f"Number of segmentations: {len(data['segmentations'])}")
+with open("./image_metadata.pkl", "wb") as f:  
+    pickle.dump(image_data, f)
+
+# # Example: Access data for a specific image
+# for image_id, data in list(image_data.items())[:2]:  # Show first 2 images
+#     print(image_id)
+#     print(data)

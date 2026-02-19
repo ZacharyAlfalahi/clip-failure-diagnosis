@@ -3,23 +3,29 @@ from PIL import Image
 import numpy as np
 import pickle
 import faiss
+import matplotlib.pyplot as plt
+import os
+import faiss 
+
+import config 
+
+# Limit FAISS to one thread
+faiss.omp_set_num_threads(1)
 
 # Load the same model used for creating embeddings
 model = SentenceTransformer("clip-ViT-B-32")
+index_path = config.INDEX_PATH
 
 # Load the FAISS index
-index = faiss.read_index('image_faiss_index.bin')
+index = faiss.read_index(index_path)
 print(f'Loaded FAISS index with {index.ntotal} vectors')
 
 # Load image metadata (mapping from index position to image_id and data)
-with open('image_metadata.pkl', 'rb') as f:
+with open('./image_metadata.pkl', 'rb') as f:
     image_metadata = pickle.load(f)
-    print(f'Loaded metadata for {len(image_metadata)} images')
 
-# Load the full image_data dictionary
-with open('image_data.pkl', 'rb') as f:
-    image_data = pickle.load(f)
-    print(f'Loaded full data for {len(image_data)} images')
+print(f'Loaded metadata for {len(image_metadata)} images')
+
 
 def get_image_embedding(image_path):
     """
@@ -39,50 +45,105 @@ def get_image_embedding(image_path):
     except Exception as e:
         print(f"Error generating embedding: {e}")
         return None
+# -----------------------------
+# Retrieve Images
+# -----------------------------
+def retrieve_similar_images(query, model, index, data_dict, top_k=3):
+    """
+    Retrieve top-k images similar to a query (image or text) using a FAISS index.
 
-def retrieve_similar_images(query_image_path, top_k=5):
-    """
-    Retrieve top-k most similar images from the FAISS vector database
-    
-    Args:
-        query_image_path: Path to the query image
-        top_k: Number of similar images to retrieve
-        
+    Parameters:    
+    query : str or PIL.Image
+        Query image path, PIL.Image, or text string.
+    model : object
+        CLIP-like model with an `encode` method.
+    index : faiss.IndexIDMap
+        FAISS index containing image embeddings.
+    data_dict : dict
+        Original data dictionary. Keys are IDs; each value has 'image_path'.
+    top_k : int, optional
+        Number of similar images to retrieve (default is 3).
+
     Returns:
-        List of tuples: (image_id, similarity_score, image_data)
+    query_input : PIL.Image or str
+        The input used for the query (image or text).
+    retrieved_items : list of dict
+        List of dictionaries corresponding to the top-k retrieved images.
+    distances : list of float
+        Similarity scores of the top-k retrieved images.
     """
-    # Generate embedding for query image
-    print(f"Generating embedding for query image: {query_image_path}")
-    query_embedding = get_image_embedding(query_image_path)
+    # Load query if it's an image path
+    if isinstance(query, str) and query.lower().endswith(
+        (".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tiff")
+    ):
+        query_input = Image.open(query).convert("RGB")
+    else:
+        query_input = query  # text query
+
+    # Generate embedding
+    query_embedding = model.encode(query_input)
+    query_embedding = np.array(query_embedding).astype(np.float32).reshape(1, -1)
     
-    if query_embedding is None:
-        return []
-    
-    # Normalize the query embedding (CLIP embeddings should be normalized for cosine similarity)
-    query_embedding = query_embedding.reshape(1, -1).astype('float32')
+    # Normalize for cosine similarity 
     faiss.normalize_L2(query_embedding)
-    
-    # Search in FAISS index
-    # Returns distances and indices of top-k nearest neighbors
+
+    # Search in FAISS
     distances, indices = index.search(query_embedding, top_k)
-    
-    # Convert distances to similarity scores
-    # FAISS with normalized vectors returns L2 distances
-    # Cosine similarity = 1 - (L2_distance^2 / 2)
-    similarities = 1 - (distances[0] ** 2) / 2
-    
-    # Get top-k results with full image data
-    top_k_results = []
-    for idx, similarity in zip(indices[0], similarities):
-        if idx < len(image_metadata):
-            image_id = image_metadata[idx]['image_id']
-            img_data = image_data.get(image_id, {})
-            top_k_results.append((image_id, float(similarity), img_data))
-    
-    return top_k_results
+
+    # Retrieve items from the original dictionary
+    all_items = list(data_dict.values())
+    retrieved_items = [all_items[int(idx)] for idx in indices[0]]
+
+    return query_input, retrieved_items, distances[0]
+
+# -----------------------------
+# Visualize Results
+# -----------------------------
+def visualize_results(query, retrieved_images):
+    """
+    Visualize a query (image or text) alongside retrieved images.
+
+    Displays the query on the left and the retrieved images in a row to the right.
+
+    Parameters:
+    query : PIL.Image.Image or str
+        The query to visualize. Can be an image or a text string.
+    retrieved_images : list of str
+        List of file paths to the retrieved images to display.
+
+    Returns:    
+        None
+        The function displays a matplotlib figure and does not return anything.
+    """
+    plt.figure(figsize=(15, 5))
+
+    # Show query
+    plt.subplot(1, len(retrieved_images) + 1, 1)
+
+    if isinstance(query, Image.Image):
+        plt.imshow(query)
+        plt.title("Query Image")
+    else:
+        plt.text(0.5, 0.5, query, fontsize=15, ha="center")
+        plt.title("Query Text")
+
+    plt.axis("off")
+
+    # Show retrieved images
+    for i, img_path in enumerate(retrieved_images):
+        plt.subplot(1, len(retrieved_images) + 1, i + 2)
+        img = Image.open(img_path)
+        plt.imshow(img)
+        plt.title(f"Match {i+1}")
+        plt.axis("off")
+
+    plt.show()
+
 
 def display_results(results, query_image_path):
-    """Display the retrieval results"""
+    """Display the retrieval results and the associated metadata in the terminal
+        Note: this function is not being used currently but might be helpful in the future.
+    """
     print("\n" + "="*80)
     print(f"Query Image: {query_image_path}")
     print(f"Top {len(results)} Similar Images:")
@@ -97,9 +158,8 @@ def display_results(results, query_image_path):
         # Display captions if available
         captions = img_data.get('captions', [])
         if captions:
-            print(f"  Captions:")
-            for i, caption in enumerate(captions[:3], 1):  # Show max 3 captions
-                print(f"    {i}. {caption}")
+            print(f"  Caption:")
+            print(f"{captions[0]}") # Show the first caption
         
         # Display detection info
         detections = img_data.get('detections', [])
@@ -149,70 +209,20 @@ def save_results_to_file(results, query_image_path, output_file='retrieval_resul
     
     print(f"\nResults saved to {output_file}")
 
-def visualize_results(results, query_image_path):
-    """
-    Optional: Display query image and top results side by side
-    Requires matplotlib
-    """
-    try:
-        import matplotlib.pyplot as plt
-        
-        num_results = min(len(results), 6)  # Show query + top 5
-        fig, axes = plt.subplots(2, 3, figsize=(15, 10))
-        axes = axes.flatten()
-        
-        # Display query image
-        query_img = Image.open(query_image_path)
-        axes[0].imshow(query_img)
-        axes[0].set_title("Query Image")
-        axes[0].axis('off')
-        
-        # Display top results
-        for i, (image_id, similarity, img_data) in enumerate(results[:5], 1):
-            img_path = img_data.get('image_path')
-            if img_path:
-                img = Image.open(img_path)
-                axes[i].imshow(img)
-                axes[i].set_title(f"Rank {i}\nSimilarity: {similarity:.3f}")
-                axes[i].axis('off')
-        
-        plt.tight_layout()
-        plt.savefig('retrieval_visualization.png', dpi=150, bbox_inches='tight')
-        print("Visualization saved to 'retrieval_visualization.png'")
-        plt.show()
-        
-    except ImportError:
-        print("matplotlib not available. Skipping visualization.")
-    except Exception as e:
-        print(f"Error creating visualization: {e}")
-
 # Main execution
 if __name__ == "__main__":
     # Get query image path from user
-    query_image_path = input("Enter the path to your query image: ").strip()
+    query_image_path = config.QUERY_IMAGE_PATH
     
     # Get number of similar images to retrieve
-    try:
-        top_k = int(input("How many similar images would you like to retrieve? (default: 5): ").strip() or 5)
-    except ValueError:
-        top_k = 5
+    top_k = config.TOP_K
     
     # Retrieve similar images
     print("\nSearching for similar images...")
-    results = retrieve_similar_images(query_image_path, top_k=top_k)
+    query, results, scores = retrieve_similar_images(
+        query_image_path, model, index, image_metadata, top_k=top_k)
     
-    if not results:
-        print("No results found. Please check your query image path and vector database.")
-    else:
-        # Display results
-        display_results(results, query_image_path)
-        
-        # Optionally save results to file
-        save_choice = input("\nWould you like to save these results to a file? (y/n): ").strip().lower()
-        if save_choice == 'y':
-            save_results_to_file(results, query_image_path)
-        
-        # Optionally visualize results
-        viz_choice = input("\nWould you like to visualize the results? (y/n): ").strip().lower()
-        if viz_choice == 'y':
-            visualize_results(results, query_image_path)
+    print(f"scores: {scores}") # scores for all matches in the terminal 
+    
+    result_paths = [item['image_path'] for item in results]
+    visualize_results(query, result_paths)
