@@ -15,7 +15,7 @@ Query image -> CLIP embedding -> FAISS top-k retrieval -> LLM prompt -> Validate
 - `schemas.py`: Data classes (`EventSummary`, `TaggingResult`) and `AllowedTag` vocabulary
 - `llm_client.py`: OpenAI API client with JSON mode
 - `rag_tagger.py`: Core pipeline: retrieval -> prompt building -> LLM call -> validation 
-- `.env`: API keys (gitignored)
+- `.env`: API keys
 
 ## Setup
 
