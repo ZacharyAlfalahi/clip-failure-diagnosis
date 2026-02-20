@@ -90,14 +90,11 @@ def extract_data():
                 "height": sample.metadata.height if sample.metadata else None
             }
         }
-    
+
     return image_data, dataset
 
 # Execute the function
 image_data, dataset = extract_data()
-
-with open("./image_metadata.pkl", "wb") as f:  
-    pickle.dump(image_data, f)
 
 # # Example: Access data for a specific image
 # for image_id, data in list(image_data.items())[:2]:  # Show first 2 images
