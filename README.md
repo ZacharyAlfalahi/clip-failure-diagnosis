@@ -13,19 +13,19 @@ Query image -> CLIP embedding -> FAISS top-k retrieval -> LLM prompt -> Validate
 - `faiss_clip_indexer.py`: Generates CLIP embeddings and builds FAISS vector index 
 - `retrieval.py`: Retrieves top-k similar images from FAISS index 
 - `schemas.py`: Data classes (`EventSummary`, `TaggingResult`) and `AllowedTag` vocabulary
-- `llm_client.py`: OpenAI API client with JSON mode
+- `llm_client.py`: Ollama LLM client with JSON mode
 - `rag_tagger.py`: Core pipeline: retrieval -> prompt building -> LLM call -> validation 
-- `.env`: API keys
 
 ## Setup
 
 ```bash
 pip install -r requirements.txt
-```
 
-Create a `.env` file in the project root:
-```
-OPENAI_API_KEY=your-key-here
+# Install Ollama
+brew install ollama # or from https://ollama.com
+# Pull model
+ollama pull llama3.2
+
 ```
 
 ## Data Pipeline (run once)
@@ -42,7 +42,7 @@ This produces `image_data.pkl`, `image_metadata.pkl`, and `image_faiss_index.bin
 ## Usage
 
 ```bash
-python rag_tagger.py image.jpg --top-k 5 --model gpt-4o-mini --output result.json
+python rag_tagger.py image.jpg --output result.json
 ```
 
 Output:

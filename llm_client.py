@@ -1,33 +1,23 @@
-""" OpenAI API client for LLM generation."""
+""" Ollama LLM client for local Llama inference (OpenAI-compatible API)."""
 
-import os
-from dotenv import load_dotenv
 from openai import OpenAI
 
-load_dotenv()
-
-DEFAULT_MODEL = "gpt-4o-mini"
+DEFAULT_MODEL = "llama3.2"
 
 
 def _get_client():
-    """ Create an OpenAI client using the OPENAI_API_KEY env variable."""
-    api_key = os.environ.get("OPENAI_API_KEY")
-    if not api_key:
-        raise RuntimeError(
-            "OPENAI_API_KEY environment variable is not set. "
-            "Set it with: export OPENAI_API_KEY='your-key-here'"
-        )
-    return OpenAI(api_key=api_key)
+    """ Create a client pointing at the local Ollama server."""
+    return OpenAI(base_url="http://localhost:11434/v1", api_key="ollama")
 
 
 def generate(prompt, model=DEFAULT_MODEL, temperature=0.2, max_tokens=1024):
     """
-    Call OpenAI chat completions and return the response text.
+    Call Ollama chat completions and return the response text.
 
     Uses response_format=json_object to force valid JSON output.
 
     Raises:
-        RuntimeError: If the API key is missing or the request fails.
+        RuntimeError: If Ollama is not running or the request fails.
     """
     client = _get_client()
 
@@ -46,9 +36,10 @@ def generate(prompt, model=DEFAULT_MODEL, temperature=0.2, max_tokens=1024):
 
 
 def check_model_available(model=DEFAULT_MODEL):
-    """ Check if the API key is set and the client can be created."""
+    """ Check if Ollama is reachable."""
     try:
-        _get_client()
+        client = _get_client()
+        client.models.list()
         return True
-    except RuntimeError:
+    except Exception:
         return False

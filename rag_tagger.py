@@ -108,13 +108,13 @@ def validate_llm_output(raw_text, valid_neighbour_ids):
     )
 
 
-def tag_image(query_image_path, top_k=5, model="gpt-4o-mini", max_retries=2):
+def tag_image(query_image_path, top_k=5, model="llama3.2", max_retries=2):
     """
     End-to-end RAG tagging pipeline for a single query image.
 
     1. Retrieve similar images from FAISS
     2. Build structured prompt
-    3. Call OpenAI LLM
+    3. Call LLM via Ollama
     4. Validate and return result
     """
     # Lazy import to avoid loading heavy FAISS/CLIP modules at import time
@@ -211,13 +211,13 @@ if __name__ == "__main__":
         "--top-k", type=int, default=5,
         help="Number of neighbours to retrieve",
     )
-    parser.add_argument("--model", default="gpt-4o-mini", help="OpenAI model name")
+    parser.add_argument("--model", default="llama3.2", help="Ollama model name")
     parser.add_argument("--output", default=None, help="Path to export JSON result")
     args = parser.parse_args()
 
     if not llm_client.check_model_available(args.model):
-        print("WARNING: OPENAI_API_KEY is not set.")
-        print("Set it with: export OPENAI_API_KEY='your-key-here'")
+        print("WARNING: Ollama is not reachable at localhost:11434.")
+        print("Install and start Ollama: https://ollama.com")
 
     result = tag_image(args.image, top_k=args.top_k, model=args.model)
 
