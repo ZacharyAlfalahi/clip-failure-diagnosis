@@ -106,6 +106,39 @@ def propose_tags(features: dict) -> list[str]:
     return list(set(tags)) or ["SPARSE_SCENE"]
 
 
+AUTO_ACCEPT_THRESHOLD = 0.80
+HUMAN_REVIEW_THRESHOLD = 0.50
+EDGE_CASE_THRESHOLD = 0.30
+
+
+def _generate_agent_decision(state: str, confidence: float) -> dict:
+    """ Generate a fabricated agent decision based on routing state and confidence."""
+    if state == "auto_accepted":
+        decision = "auto_accept"
+        reasoning = (
+            f"High confidence ({confidence:.2f}) in tag proposal. "
+            "All proposed tags align with retrieved evidence and known patterns."
+        )
+    elif state == "discarded":
+        decision = "discard"
+        reasoning = (
+            f"Very low confidence ({confidence:.2f}). "
+            "Image features do not match any established annotation patterns. "
+            "Suggest removal from annotation pipeline."
+        )
+    else:
+        decision = "send_to_review"
+        reasoning = (
+            f"Confidence ({confidence:.2f}) below auto-accept threshold. "
+            "Tag proposal requires human verification against retrieved evidence."
+        )
+    return {
+        "reasoning": reasoning,
+        "decision": decision,
+        "confidence": round(confidence, 3),
+    }
+
+
 def generate_events() -> list[dict]:
     events = []
 
@@ -114,17 +147,19 @@ def generate_events() -> list[dict]:
         features = generate_features()
         tags = propose_tags(features)
 
-        # Route based on confidence
-        r = random.random()
-        if r < 0.60:
+        # Generate agent confidence, then route deterministically via thresholds
+        confidence = round(random.uniform(0.05, 0.98), 3)
+
+        if confidence >= AUTO_ACCEPT_THRESHOLD:
             state = "auto_accepted"
-            confidence = round(random.uniform(0.80, 0.98), 3)
-        elif r < 0.90:
+        elif confidence >= HUMAN_REVIEW_THRESHOLD:
             state = "human_review"
-            confidence = round(random.uniform(0.40, 0.79), 3)
-        else:
+        elif confidence >= EDGE_CASE_THRESHOLD:
             state = "edge_case"
-            confidence = round(random.uniform(0.30, 0.55), 3)
+        else:
+            state = "discarded"
+
+        agent_decision = _generate_agent_decision(state, confidence)
 
         event = {
             "event_id": event_id,
@@ -148,6 +183,7 @@ def generate_events() -> list[dict]:
                 "original_tags": None,
                 "notes": None,
             },
+            "agent_decision": agent_decision,
         }
         events.append(event)
 

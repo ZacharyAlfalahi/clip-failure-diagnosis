@@ -1,4 +1,4 @@
-"""Pydantic models for Event, TagProposal, ReviewAction."""
+""" Pydantic models for Event, TagProposal, ReviewAction."""
 
 from __future__ import annotations
 
@@ -38,6 +38,22 @@ class RetrievedNeighbour(BaseModel):
     features: Features
 
 
+class AgentDecision(BaseModel):
+    """ The agent's triage decision for this event."""
+
+    reasoning: str = ""
+    decision: str = "send_to_review"
+    confidence: float = Field(default=0.5, ge=0.0, le=1.0)
+
+    @field_validator("decision")
+    @classmethod
+    def valid_decision(cls, v: str) -> str:
+        allowed = {"auto_accept", "send_to_review", "discard"}
+        if v not in allowed:
+            raise ValueError(f"Invalid decision: {v}. Must be one of {allowed}")
+        return v
+
+
 class Provenance(BaseModel):
     created_at: str = Field(default_factory=lambda: datetime.now().isoformat())
     reviewed_by: Optional[str] = None
@@ -49,7 +65,7 @@ class Provenance(BaseModel):
     @field_validator("action")
     @classmethod
     def valid_action(cls, v: Optional[str]) -> Optional[str]:
-        if v is not None and v not in ("approved", "modified", "rejected"):
+        if v is not None and v not in ("approved", "modified", "rejected", "discarded"):
             raise ValueError(f"Invalid action: {v}")
         return v
 
@@ -64,22 +80,23 @@ class Event(BaseModel):
     tag_proposal: TagProposal
     retrieved_neighbours: list[RetrievedNeighbour] = Field(default_factory=list)
     provenance: Provenance = Field(default_factory=Provenance)
+    agent_decision: AgentDecision = Field(default_factory=AgentDecision)
 
     @field_validator("annotation_state")
     @classmethod
     def valid_state(cls, v: str) -> str:
-        valid = {"pending", "auto_accepted", "human_review", "edge_case", "reviewed"}
+        valid = {"pending", "auto_accepted", "human_review", "edge_case", "reviewed", "discarded"}
         if v not in valid:
             raise ValueError(f"Invalid annotation_state: {v}")
         return v
 
 
 class ReviewAction(BaseModel):
-    """Logged when a reviewer takes action on an event."""
+    """ Logged when a reviewer takes action on an event."""
 
     event_id: str
     reviewer: str
-    action: str  # approved | modified | rejected
+    action: str  # approved | modified | rejected | discarded
     original_tags: list[str]
     final_tags: list[str]
     notes: Optional[str] = None
@@ -88,6 +105,6 @@ class ReviewAction(BaseModel):
     @field_validator("action")
     @classmethod
     def valid_action(cls, v: str) -> str:
-        if v not in ("approved", "modified", "rejected"):
+        if v not in ("approved", "modified", "rejected", "discarded"):
             raise ValueError(f"Invalid action: {v}")
         return v

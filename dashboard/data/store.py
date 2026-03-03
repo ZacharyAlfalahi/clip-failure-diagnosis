@@ -66,6 +66,7 @@ class EventStore:
         action: str,
         final_tags: list[str],
         notes: str | None = None,
+        persist: bool = True,
     ) -> ReviewAction:
         event = self.events[event_id]
         original_tags = list(event.tag_proposal.proposed_tags)
@@ -81,16 +82,72 @@ class EventStore:
         self.actions.append(review)
 
         event.tags = final_tags
-        event.annotation_state = "reviewed"
+        event.annotation_state = "discarded" if action == "discarded" else "reviewed"
         event.provenance.reviewed_by = reviewer
         event.provenance.reviewed_at = datetime.now().isoformat()
         event.provenance.action = action
         event.provenance.original_tags = original_tags
         event.provenance.notes = notes
 
+        if persist:
+            self._save_events()
+            self._save_actions()
+        return review
+
+    def get_actions_for_event(self, event_id: str) -> list[ReviewAction]:
+        """ Get all review actions for a specific event."""
+        return [a for a in self.actions if a.event_id == event_id]
+
+    def get_filtered_events(self, filters: dict) -> list[Event]:
+        """ Return events matching the given filter dict."""
+        events = list(self.events.values())
+
+        if filters.get("agent_decision") and filters["agent_decision"] != "all":
+            events = [e for e in events
+                      if e.agent_decision and e.agent_decision.decision == filters["agent_decision"]]
+
+        if filters.get("confidence_range"):
+            lo, hi = filters["confidence_range"]
+            events = [e for e in events
+                      if e.agent_decision and lo <= e.agent_decision.confidence <= hi]
+
+        if filters.get("tags"):
+            tag_set = set(filters["tags"])
+            events = [e for e in events
+                      if tag_set.intersection(set(e.tag_proposal.proposed_tags))]
+
+        if filters.get("min_neighbours") is not None:
+            events = [e for e in events
+                      if len(e.retrieved_neighbours) >= filters["min_neighbours"]]
+
+        if filters.get("annotation_state") and filters["annotation_state"] != "all":
+            events = [e for e in events if e.annotation_state == filters["annotation_state"]]
+
+        if filters.get("search"):
+            q = filters["search"].lower()
+            events = [e for e in events
+                      if q in e.event_id.lower()
+                      or any(q in t.lower() for t in e.tag_proposal.proposed_tags)
+                      or any(q in c.lower() for c in e.features.unique_categories)]
+
+        return events
+
+    def batch_submit_review(
+        self,
+        event_ids: list[str],
+        reviewer: str,
+        action: str,
+        notes: str | None = None,
+    ) -> list[ReviewAction]:
+        """ Apply the same action to multiple events, saving once at the end."""
+        results = []
+        for eid in event_ids:
+            event = self.get_event(eid)
+            final_tags = list(event.tag_proposal.proposed_tags) if action == "approved" else []
+            results.append(self.submit_review(eid, reviewer, action, final_tags, notes, persist=False))
         self._save_events()
         self._save_actions()
-        return review
+        return results
 
     def get_all_actions(self) -> list[ReviewAction]:
         return list(self.actions)

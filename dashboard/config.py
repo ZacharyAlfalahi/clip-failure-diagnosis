@@ -1,75 +1,78 @@
-"""Design tokens and configuration constants.
+""" Design tokens and configuration constants.
 
-Visual language: Anthropic Claude aesthetic adapted for obsidian dark mode.
-Clean, restrained, typographically precise. No gradients, no heavy shadows.
+Visual language: clean light mode with deep navy accent.
+Restrained, typographically precise. No gradients, no heavy shadows.
 """
 
 
 class Colors:
-    BACKGROUND = "#0A0A0A"
-    SURFACE = "#111111"
-    SURFACE_RAISED = "#161616"
-    BORDER = "#1A1A1A"
-    TEXT_PRIMARY_OPACITY = 0.87
-    TEXT_SECONDARY_OPACITY = 0.60
-    TEXT_TERTIARY_OPACITY = 0.38
-    TEXT_FAINT_OPACITY = 0.22
-    ACCENT = "#C4A55A"
-    ACCENT_DIM = "rgba(196, 165, 90, 0.12)"
-    DANGER = "#C45A5A"
-    DANGER_DIM = "rgba(196, 90, 90, 0.10)"
-    WARNING = "#C4985A"
-    WARNING_DIM = "rgba(196, 152, 90, 0.10)"
-    SUCCESS = "#5AC47A"
-    SUCCESS_DIM = "rgba(90, 196, 122, 0.10)"
+    BACKGROUND = "#FFFFFF"
+    SURFACE = "#F9FAFB"
+    SURFACE_RAISED = "#FFFFFF"
+    BORDER = "#E5E7EB"
+
+    TEXT_PRIMARY_OPACITY = 0.92
+    TEXT_SECONDARY_OPACITY = 0.65
+    TEXT_TERTIARY_OPACITY = 0.45
+    TEXT_FAINT_OPACITY = 0.25
+
+    ACCENT = "#1F4E79"  # deep navy
+    ACCENT_DIM = "rgba(31, 78, 121, 0.10)"
+
+    DANGER = "#DC2626"
+    DANGER_DIM = "rgba(220, 38, 38, 0.08)"
+
+    WARNING = "#D97706"
+    WARNING_DIM = "rgba(217, 119, 6, 0.08)"
+
+    SUCCESS = "#16A34A"
+    SUCCESS_DIM = "rgba(22, 163, 74, 0.08)"
+
     BORDER_REST_OPACITY = 0.06
     BORDER_HOVER_OPACITY = 0.12
     BORDER_ACTIVE_OPACITY = 0.18
 
     @staticmethod
     def text_primary():
-        return f"rgba(255, 255, 255, {Colors.TEXT_PRIMARY_OPACITY})"
+        return f"rgba(0, 0, 0, {Colors.TEXT_PRIMARY_OPACITY})"
 
     @staticmethod
     def text_secondary():
-        return f"rgba(255, 255, 255, {Colors.TEXT_SECONDARY_OPACITY})"
+        return f"rgba(0, 0, 0, {Colors.TEXT_SECONDARY_OPACITY})"
 
     @staticmethod
     def text_tertiary():
-        return f"rgba(255, 255, 255, {Colors.TEXT_TERTIARY_OPACITY})"
+        return f"rgba(0, 0, 0, {Colors.TEXT_TERTIARY_OPACITY})"
 
     @staticmethod
     def text_faint():
-        return f"rgba(255, 255, 255, {Colors.TEXT_FAINT_OPACITY})"
+        return f"rgba(0, 0, 0, {Colors.TEXT_FAINT_OPACITY})"
 
     @staticmethod
     def border_rest():
-        return f"rgba(255, 255, 255, {Colors.BORDER_REST_OPACITY})"
+        return f"rgba(0, 0, 0, {Colors.BORDER_REST_OPACITY})"
 
     @staticmethod
     def border_hover():
-        return f"rgba(255, 255, 255, {Colors.BORDER_HOVER_OPACITY})"
+        return f"rgba(0, 0, 0, {Colors.BORDER_HOVER_OPACITY})"
 
     @staticmethod
     def border_active():
-        return f"rgba(255, 255, 255, {Colors.BORDER_ACTIVE_OPACITY})"
-
+        return f"rgba(0, 0, 0, {Colors.BORDER_ACTIVE_OPACITY})"
 
 class Typography:
-    HEADING_FAMILY = "'EB Garamond', serif"
+    HEADING_FAMILY = "'Inter', sans-serif"
     BODY_FAMILY = "'Inter', sans-serif"
-    MONO_FAMILY = "'JetBrains Mono', 'SF Mono', monospace"
+    MONO_FAMILY = "'JetBrains Mono', monospace"
     HEADING_WEIGHT = 600
     BODY_WEIGHT = 400
-    GOOGLE_FONTS_URL = "https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400&display=swap"
-
-
+    GOOGLE_FONTS_URL = "https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400&display=swap"
+    
 class Spacing:
     BASE = 8
-    CARD_PADDING = 24
-    CARD_GAP = 16
-    SECTION_GAP = 32
-
+    CARD_PADDING = 28
+    CARD_GAP = 20
+    SECTION_GAP = 40
 
 CONTROLLED_VOCABULARY = [
     "CROWDED_SCENE",
@@ -92,9 +95,19 @@ ANNOTATION_STATES = [
     "human_review",
     "edge_case",
     "reviewed",
+    "discarded",
 ]
 
-REVIEW_ACTIONS = ["approved", "modified", "rejected"]
+REVIEW_ACTIONS = ["approved", "modified", "rejected", "discarded"]
+
+AGENT_DECISION_STYLES = {
+    "auto_accept": (Colors.SUCCESS, Colors.SUCCESS_DIM, "Auto Accept"),
+    "send_to_review": (Colors.WARNING, Colors.WARNING_DIM, "Send to Review"),
+    "discard": (Colors.DANGER, Colors.DANGER_DIM, "Discard"),
+}
+
+DISCARDED_COLOR = "#666666"
+DISCARDED_DIM = "rgba(102, 102, 102, 0.10)"
 
 
 def coco_image_url(coco_image_id: int) -> str:
@@ -112,7 +125,7 @@ def inject_custom_css():
         .stApp {{
             background-color: {Colors.BACKGROUND};
         }}
-
+        
         .stApp > header {{
             background-color: transparent !important;
         }}
@@ -121,7 +134,7 @@ def inject_custom_css():
         .block-container {{
             padding-top: 2rem !important;
             padding-bottom: 2rem !important;
-            max-width: 1200px !important;
+            max-width: 1400px !important;
         }}
 
         /* ---- Typography ---- */
@@ -139,8 +152,8 @@ def inject_custom_css():
 
         /* ---- Sidebar ---- */
         section[data-testid="stSidebar"] {{
-            background-color: {Colors.SURFACE} !important;
-            border-right: 1px solid {Colors.border_rest()} !important;
+            background-color: #F9FAFB !important;
+            border-right: 1px solid {Colors.BORDER} !important;
         }}
 
         section[data-testid="stSidebar"] .stButton > button {{
@@ -159,6 +172,18 @@ def inject_custom_css():
 
         section[data-testid="stSidebar"] .stButton > button:hover {{
             color: {Colors.text_primary()} !important;
+        }}
+        
+        /* ---- Force Sidebar Typography Consistency ---- */
+        section[data-testid="stSidebar"] * {{
+            font-family: {Typography.BODY_FAMILY} !important;
+        }}
+
+        section[data-testid="stSidebar"] label {{
+            font-family: {Typography.BODY_FAMILY} !important;
+            font-weight: 500 !important;
+            font-size: 13px !important;
+            color: rgba(0,0,0,0.65) !important;
         }}
 
         /* ---- Buttons ---- */
@@ -227,6 +252,14 @@ def inject_custom_css():
             contain: layout style paint;
             transition: border-color 0.25s cubic-bezier(0.4, 0, 0.2, 1);
         }}
+        
+        .event-card,
+        .metric-card,
+        .grid-card,
+        .evidence-card {{
+            background: #FFFFFF;
+            border: 1px solid {Colors.BORDER};
+        }}
 
         .event-card:hover {{
             border-color: {Colors.border_hover()};
@@ -247,32 +280,32 @@ def inject_custom_css():
         .tag-pill-default {{
             background: {Colors.ACCENT_DIM};
             color: {Colors.ACCENT};
-            border: 1px solid rgba(196, 165, 90, 0.08);
+            border: 1px solid rgba(31, 78, 121, 0.15);
         }}
 
         .tag-pill-danger {{
             background: {Colors.DANGER_DIM};
             color: {Colors.DANGER};
-            border: 1px solid rgba(196, 90, 90, 0.08);
+            border: 1px solid rgba(220, 38, 38, 0.15);
         }}
 
         .tag-pill-warning {{
             background: {Colors.WARNING_DIM};
             color: {Colors.WARNING};
-            border: 1px solid rgba(196, 152, 90, 0.08);
+            border: 1px solid rgba(217, 119, 6, 0.15);
         }}
 
         .tag-pill-success {{
             background: {Colors.SUCCESS_DIM};
             color: {Colors.SUCCESS};
-            border: 1px solid rgba(90, 196, 122, 0.08);
+            border: 1px solid rgba(22, 163, 74, 0.15);
         }}
 
         /* ---- Confidence Bar ---- */
         .confidence-bar {{
             height: 3px;
             border-radius: 1.5px;
-            background: rgba(255, 255, 255, 0.04);
+            background: rgba(0, 0, 0, 0.06);
             overflow: hidden;
         }}
 
@@ -391,7 +424,7 @@ def inject_custom_css():
             grid-template-columns: 140px 90px 90px 90px 1fr 1fr;
             gap: 12px;
             padding: 14px 20px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+            border-bottom: 1px solid rgba(0, 0, 0, 0.06);
             font-size: 13px;
             contain: layout style paint;
         }}
@@ -443,7 +476,7 @@ def inject_custom_css():
         .sim-bar {{
             height: 2px;
             border-radius: 1px;
-            background: rgba(255, 255, 255, 0.04);
+            background: rgba(0, 0, 0, 0.06);
             overflow: hidden;
             margin-top: 8px;
         }}
@@ -466,11 +499,11 @@ def inject_custom_css():
             background: transparent;
         }}
         ::-webkit-scrollbar-thumb {{
-            background: rgba(255, 255, 255, 0.08);
+            background: rgba(0, 0, 0, 0.10);
             border-radius: 3px;
         }}
         ::-webkit-scrollbar-thumb:hover {{
-            background: rgba(255, 255, 255, 0.14);
+            background: rgba(0, 0, 0, 0.18);
         }}
 
         /* ---- Sidebar toggle: hide broken Material Icon ligature ---- */
@@ -490,6 +523,94 @@ def inject_custom_css():
             content: "\u203A";
             color: {Colors.text_tertiary()};
             font-size: 16px;
+        }}
+
+        /* ---- Grid Cards ---- */
+        .grid-card {{
+            background: {Colors.SURFACE};
+            border: 1px solid {Colors.border_rest()};
+            border-radius: 10px;
+            padding: 12px;
+            contain: layout style paint;
+            transition: border-color 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer;
+        }}
+
+        .grid-card:hover {{
+            border-color: {Colors.border_hover()};
+        }}
+
+        .grid-card-selected {{
+            border-color: {Colors.ACCENT} !important;
+        }}
+
+        .grid-card img {{
+            width: 100%;
+            aspect-ratio: 4 / 3;
+            object-fit: cover;
+            border-radius: 6px;
+            display: block;
+        }}
+
+        /* ---- Agent Decision Badge ---- */
+        .agent-badge {{
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-family: {Typography.MONO_FAMILY};
+            font-weight: 400;
+            letter-spacing: 0.03em;
+        }}
+
+        /* ---- Batch Action Bar ---- */
+        .batch-bar {{
+            background: {Colors.SURFACE_RAISED};
+            border: 1px solid {Colors.border_rest()};
+            border-radius: 8px;
+            padding: 12px 20px;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }}
+
+        /* ---- Progress Segments ---- */
+        .progress-container {{
+            display: flex;
+            height: 8px;
+            border-radius: 4px;
+            overflow: hidden;
+            background: rgba(0, 0, 0, 0.06);
+            margin: 8px 0 16px 0;
+        }}
+
+        .progress-segment {{
+            height: 100%;
+            transition: width 0.3s ease;
+        }}
+
+        /* ---- Change History Timeline ---- */
+        .timeline-node {{
+            position: relative;
+            padding: 16px 20px 16px 32px;
+            border-left: 2px solid {Colors.border_rest()};
+            margin-left: 8px;
+        }}
+
+        .timeline-node::before {{
+            content: "";
+            position: absolute;
+            left: -5px;
+            top: 20px;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: {Colors.ACCENT};
+        }}
+
+        .timeline-node:last-child {{
+            border-left-color: transparent;
         }}
     </style>
     """
