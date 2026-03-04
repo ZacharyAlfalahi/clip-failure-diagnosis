@@ -55,7 +55,7 @@ class EventStore:
         """Events needing human review, sorted by confidence (lowest first)."""
         candidates = [
             e for e in self.events.values()
-            if e.annotation_state in ("human_review", "edge_case")
+            if e.annotation_state in ("human_review", "edge_case", "near_duplicate", "rare_case")
         ]
         return sorted(candidates, key=lambda e: e.tag_proposal.confidence)
 

@@ -38,12 +38,63 @@ class RetrievedNeighbour(BaseModel):
     features: Features
 
 
-class AgentDecision(BaseModel):
-    """ The agent's triage decision for this event."""
+# ---- Pipeline stage models ----
 
+class ImageQuality(BaseModel):
+    """ Stage 1: Image quality metrics derivable from COCO + CLIP."""
+    image_width: int = 0
+    image_height: int = 0
+    detection_coverage: float = 0.0
+
+
+class QualityResult(BaseModel):
+    """ Stage 1 output."""
+    passed: bool = True
+    reason: str = ""
+    metrics: ImageQuality = Field(default_factory=ImageQuality)
+
+
+class DuplicationResult(BaseModel):
+    """ Stage 2 output."""
+    status: str = "pass"
+    cluster_id: Optional[str] = None
+    max_similarity: float = 0.0
+    avg_similarity: float = 0.0
+    num_above_threshold: int = 0
+
+    @field_validator("status")
+    @classmethod
+    def valid_status(cls, v: str) -> str:
+        allowed = {"pass", "near_duplicate", "rare_case"}
+        if v not in allowed:
+            raise ValueError(f"Invalid duplication status: {v}. Must be one of {allowed}")
+        return v
+
+
+class TagTrustResult(BaseModel):
+    """ Stage 3 output."""
+    status: str = "human_review"
+    tag_agreement: float = 0.0
+    confidence: float = 0.5
     reasoning: str = ""
+
+    @field_validator("status")
+    @classmethod
+    def valid_status(cls, v: str) -> str:
+        allowed = {"auto_accept", "human_review", "tag_conflict"}
+        if v not in allowed:
+            raise ValueError(f"Invalid tag trust status: {v}. Must be one of {allowed}")
+        return v
+
+
+class AgentDecision(BaseModel):
+    """ 3-stage pipeline decision for an event."""
     decision: str = "send_to_review"
     confidence: float = Field(default=0.5, ge=0.0, le=1.0)
+    reasoning: str = ""
+    quality_check: QualityResult = Field(default_factory=QualityResult)
+    duplication_check: DuplicationResult = Field(default_factory=DuplicationResult)
+    tag_trust: TagTrustResult = Field(default_factory=TagTrustResult)
 
     @field_validator("decision")
     @classmethod
@@ -65,7 +116,7 @@ class Provenance(BaseModel):
     @field_validator("action")
     @classmethod
     def valid_action(cls, v: Optional[str]) -> Optional[str]:
-        if v is not None and v not in ("approved", "modified", "rejected", "discarded"):
+        if v is not None and v not in ("approved", "modified", "discarded"):
             raise ValueError(f"Invalid action: {v}")
         return v
 
@@ -85,7 +136,10 @@ class Event(BaseModel):
     @field_validator("annotation_state")
     @classmethod
     def valid_state(cls, v: str) -> str:
-        valid = {"pending", "auto_accepted", "human_review", "edge_case", "reviewed", "discarded"}
+        valid = {
+            "pending", "auto_accepted", "human_review", "edge_case",
+            "reviewed", "discarded", "near_duplicate", "rare_case",
+        }
         if v not in valid:
             raise ValueError(f"Invalid annotation_state: {v}")
         return v
@@ -93,10 +147,9 @@ class Event(BaseModel):
 
 class ReviewAction(BaseModel):
     """ Logged when a reviewer takes action on an event."""
-
     event_id: str
     reviewer: str
-    action: str  # approved | modified | rejected | discarded
+    action: str
     original_tags: list[str]
     final_tags: list[str]
     notes: Optional[str] = None
@@ -105,6 +158,6 @@ class ReviewAction(BaseModel):
     @field_validator("action")
     @classmethod
     def valid_action(cls, v: str) -> str:
-        if v not in ("approved", "modified", "rejected", "discarded"):
+        if v not in ("approved", "modified", "discarded"):
             raise ValueError(f"Invalid action: {v}")
         return v

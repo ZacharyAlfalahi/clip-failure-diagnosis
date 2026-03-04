@@ -96,9 +96,11 @@ ANNOTATION_STATES = [
     "edge_case",
     "reviewed",
     "discarded",
+    "near_duplicate",
+    "rare_case",
 ]
 
-REVIEW_ACTIONS = ["approved", "modified", "rejected", "discarded"]
+REVIEW_ACTIONS = ["approved", "modified", "discarded"]
 
 AGENT_DECISION_STYLES = {
     "auto_accept": (Colors.SUCCESS, Colors.SUCCESS_DIM, "Auto Accept"),
@@ -106,8 +108,33 @@ AGENT_DECISION_STYLES = {
     "discard": (Colors.DANGER, Colors.DANGER_DIM, "Discard"),
 }
 
-DISCARDED_COLOR = "#666666"
-DISCARDED_DIM = "rgba(102, 102, 102, 0.10)"
+ANNOTATION_STATE_STYLES = {
+    "pending": (Colors.text_tertiary(), "rgba(0,0,0,0.04)", "Pending"),
+    "auto_accepted": (Colors.SUCCESS, Colors.SUCCESS_DIM, "Auto Accepted"),
+    "human_review": (Colors.WARNING, Colors.WARNING_DIM, "Human Review"),
+    "edge_case": (Colors.WARNING, Colors.WARNING_DIM, "Edge Case"),
+    "reviewed": (Colors.ACCENT, Colors.ACCENT_DIM, "Reviewed"),
+    "discarded": (Colors.DANGER, Colors.DANGER_DIM, "Discarded"),
+    "near_duplicate": ("#7C3AED", "rgba(124,58,237,0.08)", "Near Duplicate"),
+    "rare_case": ("#0891B2", "rgba(8,145,178,0.08)", "Rare Case"),
+}
+
+DISCARDED_COLOR = Colors.DANGER
+DISCARDED_DIM = Colors.DANGER_DIM
+
+# ---- Pipeline stage thresholds ----
+QUALITY_MIN_WIDTH = 200
+QUALITY_MIN_HEIGHT = 200
+QUALITY_MIN_COVERAGE = 0.01
+QUALITY_MAX_COVERAGE = 0.95
+
+DUPLICATE_THRESHOLD = 0.95
+RARE_THRESHOLD = 0.4
+
+TAG_CONFIDENCE_HIGH = 0.85
+TAG_CONFIDENCE_LOW = 0.4
+TAG_AGREEMENT_HIGH = 0.6
+TAG_AGREEMENT_LOW = 0.2
 
 
 def coco_image_url(coco_image_id: int) -> str:

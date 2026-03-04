@@ -45,7 +45,7 @@ def render_audit_log(actions: list[ReviewAction]):
         action_config = {
             "approved": (Colors.SUCCESS, "approved"),
             "modified": (Colors.WARNING, "modified"),
-            "rejected": (Colors.DANGER, "rejected"),
+            "discarded": (Colors.DANGER, "discarded"),
         }
         action_color, action_label = action_config.get(
             action.action, (Colors.text_secondary(), action.action)

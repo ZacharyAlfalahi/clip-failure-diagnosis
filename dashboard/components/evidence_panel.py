@@ -70,12 +70,13 @@ def render_evidence_panel(event: Event, store):
     min_sim = min(similarities)
 
     event_tags = set(event.tag_proposal.proposed_tags)
-    shared_count = 0
+    all_neighbour_tags = set()
     for neighbour in event.retrieved_neighbours:
         n_event = store.get_event(neighbour.event_id)
         if n_event:
             n_tags = set(n_event.tags or n_event.tag_proposal.proposed_tags)
-            shared_count += len(event_tags & n_tags)
+            all_neighbour_tags.update(n_tags)
+    shared_count = len(event_tags & all_neighbour_tags)
 
     st.markdown(
         f'<div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px;">'

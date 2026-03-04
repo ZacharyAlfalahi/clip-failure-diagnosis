@@ -69,6 +69,14 @@ def discard_rate(events: list[Event]) -> float:
     return round(discarded / len(events), 4)
 
 
+def modification_rate(actions: list[ReviewAction]) -> float:
+    """ % of reviews where the reviewer modified the proposed tags."""
+    if not actions:
+        return 0.0
+    modified = sum(1 for a in actions if a.action == "modified")
+    return round(modified / len(actions), 4)
+
+
 def agent_decision_distribution(events: list[Event]) -> dict[str, int]:
     """ Count events per agent decision type."""
     counts: dict[str, int] = {}
@@ -90,6 +98,7 @@ def compute_all_metrics(
         "workload_reduction": workload_reduction(events),
         "invalid_output_rate": invalid_output_rate(validation_summary),
         "discard_rate": discard_rate(events),
+        "modification_rate": modification_rate(actions),
         "tag_breakdown": tag_breakdown(events),
         "total_events": len(events),
         "total_reviews": len(actions),

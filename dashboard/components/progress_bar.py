@@ -31,12 +31,16 @@ def render_progress_bar(store) -> None:
     human = counts.get("human_review", 0)
     edge = counts.get("edge_case", 0)
     discarded = counts.get("discarded", 0)
+    near_dup = counts.get("near_duplicate", 0)
+    rare = counts.get("rare_case", 0)
 
     pct_auto = round(auto / total * 100, 1)
     pct_reviewed = round(reviewed / total * 100, 1)
     pct_human = round(human / total * 100, 1)
     pct_edge = round(edge / total * 100, 1)
     pct_discarded = round(discarded / total * 100, 1)
+    pct_near_dup = round(near_dup / total * 100, 1)
+    pct_rare = round(rare / total * 100, 1)
 
     # Progress bar segments
     segments = [
@@ -44,6 +48,8 @@ def render_progress_bar(store) -> None:
         (pct_reviewed, Colors.ACCENT, "Reviewed"),
         (pct_human, Colors.WARNING, "Awaiting Review"),
         (pct_edge, Colors.WARNING, "Edge Cases"),
+        (pct_near_dup, "#7C3AED", "Near Duplicates"),
+        (pct_rare, "#0891B2", "Rare Cases"),
         (pct_discarded, DISCARDED_COLOR, "Discarded"),
     ]
 
@@ -73,6 +79,14 @@ def render_progress_bar(store) -> None:
             <span style="color:{Colors.text_tertiary()};"> Edge Cases</span>
         </div>
         <div style="font-family:{Typography.BODY_FAMILY};font-size:13px;">
+            <span style="color:#7C3AED;font-weight:600;">{pct_near_dup}%</span>
+            <span style="color:{Colors.text_tertiary()};"> Near Dup</span>
+        </div>
+        <div style="font-family:{Typography.BODY_FAMILY};font-size:13px;">
+            <span style="color:#0891B2;font-weight:600;">{pct_rare}%</span>
+            <span style="color:{Colors.text_tertiary()};"> Rare</span>
+        </div>
+        <div style="font-family:{Typography.BODY_FAMILY};font-size:13px;">
             <span style="color:{DISCARDED_COLOR};font-weight:600;">{pct_discarded}%</span>
             <span style="color:{Colors.text_tertiary()};"> Discarded</span>
         </div>
@@ -87,14 +101,20 @@ def render_progress_bar(store) -> None:
     workload = metrics["workload_reduction"]
     invalid = metrics["invalid_output_rate"]
     disc = metrics["discard_rate"]
+    mod = metrics["modification_rate"]
 
     invalid_color = Colors.DANGER if invalid > 0 else Colors.SUCCESS
+    mod_color = Colors.WARNING if mod > 0.3 else Colors.text_primary()
 
     metrics_html = f"""
     <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:8px;margin-bottom:16px;">
         <div class="metric-card" style="flex:1;min-width:120px;padding:14px 16px;">
             <div style="font-family:{Typography.MONO_FAMILY};font-size:18px;color:{Colors.SUCCESS};font-weight:600;">{acc:.0%}</div>
             <div style="font-size:10px;color:{Colors.text_tertiary()};text-transform:uppercase;letter-spacing:0.04em;margin-top:4px;">Acceptance Rate</div>
+        </div>
+        <div class="metric-card" style="flex:1;min-width:120px;padding:14px 16px;">
+            <div style="font-family:{Typography.MONO_FAMILY};font-size:18px;color:{mod_color};font-weight:600;">{mod:.0%}</div>
+            <div style="font-size:10px;color:{Colors.text_tertiary()};text-transform:uppercase;letter-spacing:0.04em;margin-top:4px;">Modification Rate</div>
         </div>
         <div class="metric-card" style="flex:1;min-width:120px;padding:14px 16px;">
             <div style="font-family:{Typography.MONO_FAMILY};font-size:18px;color:{Colors.ACCENT};font-weight:600;">{consistency:.0%}</div>

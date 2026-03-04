@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import streamlit as st
 
 st.set_page_config(
-    page_title="SWEGP Review Dashboard",
+    page_title="Agent-Orchestrated Retrieval-Augmented Annotation for Vision Datasets",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -47,7 +47,7 @@ if "selected_event_id" not in st.session_state:
 if "selected_events" not in st.session_state:
     st.session_state.selected_events = set()
 if "reviewer_name" not in st.session_state:
-    st.session_state.reviewer_name = "Omar"
+    st.session_state.reviewer_name = "Zach"
 
 
 # ---- Routing ----
@@ -59,8 +59,8 @@ else:
     with st.sidebar:
         st.markdown(
             f'<div style="padding:8px 0 28px 0;">'
-            f'<div style="font-family:{Typography.HEADING_FAMILY};font-size:20px;font-weight:600;color:{Colors.text_primary()};letter-spacing:-0.02em;">SWEGP</div>'
-            f'<div style="font-size:11px;color:{Colors.text_tertiary()};margin-top:2px;letter-spacing:0.03em;">Review Dashboard</div>'
+            f'<div style="font-family:{Typography.HEADING_FAMILY};font-size:14px;font-weight:600;color:{Colors.text_primary()};letter-spacing:-0.02em;line-height:1.3;">Agent-Orchestrated Retrieval-Augmented Annotation for Vision Datasets</div>'
+            f'<div style="font-size:11px;color:{Colors.text_tertiary()};margin-top:4px;letter-spacing:0.03em;">Evaluation Dashboard</div>'
             f'</div>',
             unsafe_allow_html=True,
         )

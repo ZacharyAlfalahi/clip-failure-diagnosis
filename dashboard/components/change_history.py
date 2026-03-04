@@ -32,8 +32,7 @@ def render_change_history(event, store) -> None:
         action_color = {
             "approved": Colors.SUCCESS,
             "modified": Colors.WARNING,
-            "rejected": Colors.DANGER,
-            "discarded": "#666666",
+            "discarded": Colors.DANGER,
         }.get(action.action, Colors.text_tertiary())
 
         original_html = " ".join(f'<span class="tag-pill tag-pill-default" style="font-size:10px;">{t}</span>' for t in action.original_tags)

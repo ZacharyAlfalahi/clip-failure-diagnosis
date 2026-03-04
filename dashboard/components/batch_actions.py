@@ -1,4 +1,4 @@
-""" Batch action bar for bulk approve/reject/discard."""
+""" Batch action bar for bulk approve/discard."""
 
 from __future__ import annotations
 
@@ -23,23 +23,18 @@ def render_batch_actions(store) -> None:
         unsafe_allow_html=True,
     )
 
-    col1, col2, col3, col4 = st.columns(4)
+    col1, col2, col3 = st.columns(3)
     with col1:
         if st.button("Batch Approve", key="batch_approve"):
             store.batch_submit_review(list(selected), reviewer, "approved")
             st.session_state.selected_events = set()
             st.rerun()
     with col2:
-        if st.button("Batch Reject", key="batch_reject"):
-            store.batch_submit_review(list(selected), reviewer, "rejected")
-            st.session_state.selected_events = set()
-            st.rerun()
-    with col3:
         if st.button("Batch Discard", key="batch_discard"):
             store.batch_submit_review(list(selected), reviewer, "discarded")
             st.session_state.selected_events = set()
             st.rerun()
-    with col4:
+    with col3:
         if st.button("Clear Selection", key="batch_clear"):
             st.session_state.selected_events = set()
             st.rerun()
