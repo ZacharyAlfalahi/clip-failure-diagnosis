@@ -96,6 +96,8 @@ def extract_data():
 # Execute the function
 image_data, dataset = extract_data()
 
+with open("image_metadata.pkl", "wb") as f:  
+    pickle.dump(image_data, f)
 # # Example: Access data for a specific image
 # for image_id, data in list(image_data.items())[:2]:  # Show first 2 images
 #     print(image_id)
