@@ -27,7 +27,6 @@ import pickle
 import traceback
 from datetime import datetime, timezone
 from pathlib import Path
-from PIL import Image
 
 import config
 import llm_client
@@ -214,6 +213,8 @@ def _build_record(
             "action":       None,
             "original_tags": None,
             "notes":        f"route={route}",
+            "history_cos_sim": getattr(result, "history_cos_sim", None) if route == "history" else None,
+            "history_source":  getattr(result, "history_image_path", None) if route == "history" else None,
         },
         # agent_decision is populated by a separate downstream pipeline
         "agent_decision": None,
@@ -260,14 +261,18 @@ def tag_single_image(
     # 2. History check — unchanged
     history_match = lookup_history(emb, history_index, history_meta)
     if history_match is not None:
+        cos_sim = history_match["cos_sim"]
         result = TaggingResult(
             tags=history_match["tags"],
             evidence_ids=history_match["evidence_ids"],
             summary=(
-                f"Historical match (cos_sim={history_match['cos_sim']:.4f}). "
+                f"Historical match (cos_sim={cos_sim:.4f}). "
                 f"Tags inherited from '{history_match['image_path']}'."
             ),
         )
+        # Attach cos_sim as extra metadata so convert.py can use it
+        result.history_cos_sim = cos_sim
+        result.history_image_path = history_match["image_path"]
         return result, "history", []
 
     # 3. FAISS neighbour retrieval
