@@ -24,6 +24,7 @@ import json
 import pickle
 import traceback
 from pathlib import Path
+from PIL import Image
 
 import config
 import llm_client

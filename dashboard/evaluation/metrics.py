@@ -104,6 +104,124 @@ def compute_all_metrics(
         "total_reviews": len(actions),
         "events_by_state": _state_counts(events),
         "agent_decisions": agent_decision_distribution(events),
+        "confidence_calibration": confidence_calibration(events, actions),
+        "per_tag_precision_recall": per_tag_precision_recall(events, actions),
+        "duplicate_detection": duplicate_detection_rate(events, actions),
+        "rare_case_identification": rare_case_identification(events, actions),
+    }
+
+
+def confidence_calibration(
+    events: list[Event],
+    actions: list[ReviewAction],
+) -> dict[str, dict]:
+    """Bin events by confidence and measure human approval rate per bin."""
+    bins = [
+        ("low (0.0–0.4)", 0.0, 0.4),
+        ("medium (0.4–0.7)", 0.4, 0.7),
+        ("high (0.7–1.0)", 0.7, 1.01),
+    ]
+    approved_ids = {a.event_id for a in actions if a.action == "approved"}
+    reviewed_ids = {a.event_id for a in actions}
+
+    result = {}
+    for label, lo, hi in bins:
+        in_bin = [e for e in events if lo <= e.tag_proposal.confidence < hi and e.event_id in reviewed_ids]
+        approved_in_bin = [e for e in in_bin if e.event_id in approved_ids]
+        total = len(in_bin)
+        result[label] = {
+            "total": total,
+            "approved": len(approved_in_bin),
+            "approval_rate": round(len(approved_in_bin) / max(total, 1), 4),
+        }
+    return result
+
+
+def per_tag_precision_recall(
+    events: list[Event],
+    actions: list[ReviewAction],
+) -> dict[str, dict]:
+    """Per-tag precision and recall comparing proposed vs final (reviewed) tags."""
+    action_map: dict[str, ReviewAction] = {}
+    for a in actions:
+        action_map[a.event_id] = a
+
+    tag_tp: dict[str, int] = {}
+    tag_proposed: dict[str, int] = {}
+    tag_final: dict[str, int] = {}
+
+    for event in events:
+        a = action_map.get(event.event_id)
+        if not a:
+            continue
+        proposed = set(a.original_tags)
+        final = set(a.final_tags)
+
+        for t in proposed:
+            tag_proposed[t] = tag_proposed.get(t, 0) + 1
+            if t in final:
+                tag_tp[t] = tag_tp.get(t, 0) + 1
+        for t in final:
+            tag_final[t] = tag_final.get(t, 0) + 1
+
+    all_tags = set(tag_proposed) | set(tag_final)
+    result = {}
+    for t in sorted(all_tags):
+        tp = tag_tp.get(t, 0)
+        p = tag_proposed.get(t, 0)
+        f = tag_final.get(t, 0)
+        result[t] = {
+            "precision": round(tp / max(p, 1), 4),
+            "recall": round(tp / max(f, 1), 4),
+            "proposed": p,
+            "final": f,
+            "true_positive": tp,
+        }
+    return result
+
+
+def duplicate_detection_rate(
+    events: list[Event],
+    actions: list[ReviewAction],
+) -> dict:
+    """How well does the system flag NEAR_DUPLICATE events?"""
+    approved_ids = {a.event_id for a in actions if a.action == "approved"}
+    discarded_ids = {a.event_id for a in actions if a.action == "discarded"}
+    reviewed_ids = approved_ids | discarded_ids | {a.event_id for a in actions if a.action == "modified"}
+
+    flagged = [e for e in events if e.annotation_state in ("near_duplicate",) or "NEAR_DUPLICATE" in e.tag_proposal.proposed_tags]
+    flagged_reviewed = [e for e in flagged if e.event_id in reviewed_ids]
+    confirmed = [e for e in flagged_reviewed if e.event_id in approved_ids]
+
+    total = len(flagged_reviewed)
+    return {
+        "total_flagged": len(flagged),
+        "reviewed": total,
+        "confirmed": len(confirmed),
+        "rejected": total - len(confirmed),
+        "confirmation_rate": round(len(confirmed) / max(total, 1), 4),
+    }
+
+
+def rare_case_identification(
+    events: list[Event],
+    actions: list[ReviewAction],
+) -> dict:
+    """Precision/recall for RARE_COMPOSITION tagging."""
+    approved_ids = {a.event_id for a in actions if a.action == "approved"}
+    reviewed_ids = {a.event_id for a in actions}
+
+    flagged = [e for e in events if e.annotation_state == "rare_case" or "RARE_COMPOSITION" in e.tag_proposal.proposed_tags]
+    flagged_reviewed = [e for e in flagged if e.event_id in reviewed_ids]
+    confirmed = [e for e in flagged_reviewed if e.event_id in approved_ids]
+
+    total = len(flagged_reviewed)
+    return {
+        "total_flagged": len(flagged),
+        "reviewed": total,
+        "confirmed": len(confirmed),
+        "rejected": total - len(confirmed),
+        "confirmation_rate": round(len(confirmed) / max(total, 1), 4),
     }
 
 
