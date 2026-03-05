@@ -1,17 +1,22 @@
-# Ignore the actual images
+# Images dataset
 images/
 
-# Ignore the FAISS index files (they can get very large)
-vector.index
-vector.index.paths
+# FAISS index files
+*.index
+*.index.paths
+*.bin
 
-# Image metadata --> would be better to create this locally 
-image_metadata.pkl
+# Pickle data files
+*.pkl
 
-# Ignore Python's internal folders
+# Python
 __pycache__/
 *.pyc
 
-# Ignore virtual environments
+# Virtual environments
 venv/
 .env
+
+# IDE
+.vscode/
+.idea/
