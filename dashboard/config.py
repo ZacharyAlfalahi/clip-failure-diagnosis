@@ -1,0 +1,495 @@
+"""Design tokens and configuration constants.
+
+Visual language: Anthropic Claude aesthetic adapted for obsidian dark mode.
+Clean, restrained, typographically precise. No gradients, no heavy shadows.
+"""
+
+
+class Colors:
+    BACKGROUND = "#0A0A0A"
+    SURFACE = "#111111"
+    SURFACE_RAISED = "#161616"
+    BORDER = "#1A1A1A"
+    TEXT_PRIMARY_OPACITY = 0.87
+    TEXT_SECONDARY_OPACITY = 0.60
+    TEXT_TERTIARY_OPACITY = 0.38
+    TEXT_FAINT_OPACITY = 0.22
+    ACCENT = "#C4A55A"
+    ACCENT_DIM = "rgba(196, 165, 90, 0.12)"
+    DANGER = "#C45A5A"
+    DANGER_DIM = "rgba(196, 90, 90, 0.10)"
+    WARNING = "#C4985A"
+    WARNING_DIM = "rgba(196, 152, 90, 0.10)"
+    SUCCESS = "#5AC47A"
+    SUCCESS_DIM = "rgba(90, 196, 122, 0.10)"
+    BORDER_REST_OPACITY = 0.06
+    BORDER_HOVER_OPACITY = 0.12
+    BORDER_ACTIVE_OPACITY = 0.18
+
+    @staticmethod
+    def text_primary():
+        return f"rgba(255, 255, 255, {Colors.TEXT_PRIMARY_OPACITY})"
+
+    @staticmethod
+    def text_secondary():
+        return f"rgba(255, 255, 255, {Colors.TEXT_SECONDARY_OPACITY})"
+
+    @staticmethod
+    def text_tertiary():
+        return f"rgba(255, 255, 255, {Colors.TEXT_TERTIARY_OPACITY})"
+
+    @staticmethod
+    def text_faint():
+        return f"rgba(255, 255, 255, {Colors.TEXT_FAINT_OPACITY})"
+
+    @staticmethod
+    def border_rest():
+        return f"rgba(255, 255, 255, {Colors.BORDER_REST_OPACITY})"
+
+    @staticmethod
+    def border_hover():
+        return f"rgba(255, 255, 255, {Colors.BORDER_HOVER_OPACITY})"
+
+    @staticmethod
+    def border_active():
+        return f"rgba(255, 255, 255, {Colors.BORDER_ACTIVE_OPACITY})"
+
+
+class Typography:
+    HEADING_FAMILY = "'EB Garamond', serif"
+    BODY_FAMILY = "'Inter', sans-serif"
+    MONO_FAMILY = "'JetBrains Mono', 'SF Mono', monospace"
+    HEADING_WEIGHT = 600
+    BODY_WEIGHT = 400
+    GOOGLE_FONTS_URL = "https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400&display=swap"
+
+
+class Spacing:
+    BASE = 8
+    CARD_PADDING = 24
+    CARD_GAP = 16
+    SECTION_GAP = 32
+
+
+CONTROLLED_VOCABULARY = [
+    "CROWDED_SCENE",
+    "SPARSE_SCENE",
+    "NEAR_DUPLICATE",
+    "RARE_COMPOSITION",
+    "HIGH_DENSITY",
+    "LOW_DENSITY",
+    "SINGLE_DOMINANT_OBJECT",
+    "MULTI_CATEGORY",
+    "UNIFORM_SCALE",
+    "MIXED_SCALE",
+    "OCCLUDED_OBJECTS",
+    "SMALL_OBJECTS_DOMINANT",
+]
+
+ANNOTATION_STATES = [
+    "pending",
+    "auto_accepted",
+    "human_review",
+    "edge_case",
+    "reviewed",
+]
+
+REVIEW_ACTIONS = ["approved", "modified", "rejected"]
+
+
+def coco_image_url(coco_image_id: int) -> str:
+    """Construct a COCO val2017 image URL from an image ID."""
+    return f"http://images.cocodataset.org/val2017/{coco_image_id:012d}.jpg"
+
+
+def inject_custom_css():
+    """Return CSS string for Streamlit markdown injection."""
+    return f"""
+    <style>
+        @import url('{Typography.GOOGLE_FONTS_URL}');
+
+        /* ---- Global Reset ---- */
+        .stApp {{
+            background-color: {Colors.BACKGROUND};
+        }}
+
+        .stApp > header {{
+            background-color: transparent !important;
+        }}
+
+        /* Hide Streamlit's default top padding */
+        .block-container {{
+            padding-top: 2rem !important;
+            padding-bottom: 2rem !important;
+            max-width: 1200px !important;
+        }}
+
+        /* ---- Typography ---- */
+        h1, h2, h3 {{
+            font-family: {Typography.HEADING_FAMILY} !important;
+            font-weight: {Typography.HEADING_WEIGHT} !important;
+            color: {Colors.text_primary()} !important;
+            letter-spacing: -0.01em !important;
+        }}
+
+        p, span, div, label, .stMarkdown, li {{
+            font-family: {Typography.BODY_FAMILY} !important;
+            color: {Colors.text_secondary()};
+        }}
+
+        /* ---- Sidebar ---- */
+        section[data-testid="stSidebar"] {{
+            background-color: {Colors.SURFACE} !important;
+            border-right: 1px solid {Colors.border_rest()} !important;
+        }}
+
+        section[data-testid="stSidebar"] .stButton > button {{
+            background: transparent !important;
+            border: none !important;
+            color: {Colors.text_secondary()} !important;
+            font-family: {Typography.BODY_FAMILY} !important;
+            font-size: 14px !important;
+            font-weight: 400 !important;
+            text-align: left !important;
+            padding: 10px 16px !important;
+            border-radius: 6px !important;
+            transition: color 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+            letter-spacing: 0.01em !important;
+        }}
+
+        section[data-testid="stSidebar"] .stButton > button:hover {{
+            color: {Colors.text_primary()} !important;
+        }}
+
+        /* ---- Buttons ---- */
+        .stButton > button {{
+            font-family: {Typography.BODY_FAMILY} !important;
+            font-size: 13px !important;
+            font-weight: 500 !important;
+            letter-spacing: 0.02em !important;
+            border-radius: 6px !important;
+            padding: 8px 20px !important;
+            transition: border-color 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+                        color 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+            border: 1px solid {Colors.border_rest()} !important;
+            background: {Colors.SURFACE} !important;
+            color: {Colors.text_secondary()} !important;
+        }}
+
+        .stButton > button:hover {{
+            border-color: {Colors.border_hover()} !important;
+            color: {Colors.text_primary()} !important;
+        }}
+
+        .stButton > button[kind="primary"],
+        .stButton > button[data-testid="stBaseButton-primary"] {{
+            background: {Colors.ACCENT} !important;
+            color: {Colors.BACKGROUND} !important;
+            border-color: {Colors.ACCENT} !important;
+            font-weight: 600 !important;
+        }}
+
+        .stButton > button[kind="primary"]:hover,
+        .stButton > button[data-testid="stBaseButton-primary"]:hover {{
+            opacity: 0.9 !important;
+        }}
+
+        /* ---- Inputs ---- */
+        .stMultiSelect, .stTextArea, .stTextInput {{
+            font-family: {Typography.BODY_FAMILY} !important;
+        }}
+
+        .stMultiSelect > div > div,
+        .stTextArea > div > div > textarea,
+        .stTextInput > div > div > input {{
+            background-color: {Colors.SURFACE} !important;
+            border-color: {Colors.border_rest()} !important;
+            color: {Colors.text_primary()} !important;
+            border-radius: 6px !important;
+            font-size: 13px !important;
+            transition: border-color 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+        }}
+
+        .stMultiSelect > div > div:focus-within,
+        .stTextArea > div > div > textarea:focus,
+        .stTextInput > div > div > input:focus {{
+            border-color: {Colors.ACCENT} !important;
+            box-shadow: 0 0 0 1px {Colors.ACCENT_DIM} !important;
+        }}
+
+        /* ---- Cards ---- */
+        .event-card {{
+            background: {Colors.SURFACE};
+            border: 1px solid {Colors.border_rest()};
+            border-radius: 10px;
+            padding: {Spacing.CARD_PADDING}px;
+            margin-bottom: {Spacing.CARD_GAP}px;
+            contain: layout style paint;
+            transition: border-color 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }}
+
+        .event-card:hover {{
+            border-color: {Colors.border_hover()};
+        }}
+
+        /* ---- Tag Pills ---- */
+        .tag-pill {{
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-family: {Typography.MONO_FAMILY};
+            font-weight: 400;
+            letter-spacing: 0.03em;
+            margin: 2px 4px 2px 0;
+        }}
+
+        .tag-pill-default {{
+            background: {Colors.ACCENT_DIM};
+            color: {Colors.ACCENT};
+            border: 1px solid rgba(196, 165, 90, 0.08);
+        }}
+
+        .tag-pill-danger {{
+            background: {Colors.DANGER_DIM};
+            color: {Colors.DANGER};
+            border: 1px solid rgba(196, 90, 90, 0.08);
+        }}
+
+        .tag-pill-warning {{
+            background: {Colors.WARNING_DIM};
+            color: {Colors.WARNING};
+            border: 1px solid rgba(196, 152, 90, 0.08);
+        }}
+
+        .tag-pill-success {{
+            background: {Colors.SUCCESS_DIM};
+            color: {Colors.SUCCESS};
+            border: 1px solid rgba(90, 196, 122, 0.08);
+        }}
+
+        /* ---- Confidence Bar ---- */
+        .confidence-bar {{
+            height: 3px;
+            border-radius: 1.5px;
+            background: rgba(255, 255, 255, 0.04);
+            overflow: hidden;
+        }}
+
+        .confidence-fill {{
+            height: 100%;
+            border-radius: 1.5px;
+            background: {Colors.ACCENT};
+        }}
+
+        /* ---- Metric Cards ---- */
+        .metric-card {{
+            background: {Colors.SURFACE};
+            border: 1px solid {Colors.border_rest()};
+            border-radius: 10px;
+            padding: 28px 24px;
+            text-align: left;
+            contain: layout style paint;
+        }}
+
+        /* ---- Section Titles ---- */
+        .section-title {{
+            font-family: {Typography.HEADING_FAMILY};
+            font-weight: {Typography.HEADING_WEIGHT};
+            font-size: 22px;
+            color: {Colors.text_primary()};
+            margin-bottom: 20px;
+            letter-spacing: -0.01em;
+        }}
+
+        .section-subtitle {{
+            font-family: {Typography.BODY_FAMILY};
+            font-weight: 400;
+            font-size: 13px;
+            color: {Colors.text_tertiary()};
+            margin-top: -12px;
+            margin-bottom: 24px;
+            letter-spacing: 0.01em;
+        }}
+
+        /* ---- Image Container ---- */
+        .image-container {{
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid {Colors.border_rest()};
+            background: {Colors.SURFACE};
+            contain: layout style paint;
+        }}
+
+        .image-container img {{
+            width: 100%;
+            height: auto;
+            display: block;
+        }}
+
+        /* ---- Stat Row ---- */
+        .stat-grid {{
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 1px;
+            background: {Colors.border_rest()};
+            border-radius: 10px;
+            overflow: hidden;
+            margin: 16px 0;
+            contain: layout style paint;
+        }}
+
+        .stat-cell {{
+            background: {Colors.SURFACE};
+            padding: 16px 20px;
+            text-align: center;
+        }}
+
+        .stat-cell:first-child {{
+            border-radius: 10px 0 0 10px;
+        }}
+
+        .stat-cell:last-child {{
+            border-radius: 0 10px 10px 0;
+        }}
+
+        .stat-value {{
+            font-family: {Typography.HEADING_FAMILY};
+            font-size: 24px;
+            font-weight: 600;
+            color: {Colors.text_primary()};
+            line-height: 1;
+        }}
+
+        .stat-label {{
+            font-family: {Typography.BODY_FAMILY};
+            font-size: 11px;
+            font-weight: 400;
+            color: {Colors.text_tertiary()};
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            margin-top: 6px;
+        }}
+
+        /* ---- Audit Table ---- */
+        .audit-header {{
+            display: grid;
+            grid-template-columns: 140px 90px 90px 90px 1fr 1fr;
+            gap: 12px;
+            padding: 12px 20px;
+            border-bottom: 1px solid {Colors.border_rest()};
+            font-size: 11px;
+            font-family: {Typography.BODY_FAMILY};
+            font-weight: 500;
+            color: {Colors.text_tertiary()};
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+        }}
+
+        .audit-row {{
+            display: grid;
+            grid-template-columns: 140px 90px 90px 90px 1fr 1fr;
+            gap: 12px;
+            padding: 14px 20px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+            font-size: 13px;
+            contain: layout style paint;
+        }}
+
+        /* ---- Status Indicators ---- */
+        .status-dot {{
+            display: inline-block;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            margin-right: 6px;
+            vertical-align: middle;
+        }}
+
+        /* ---- Divider ---- */
+        .divider {{
+            height: 1px;
+            background: {Colors.border_rest()};
+            margin: 32px 0;
+        }}
+
+        /* ---- Queue Counter ---- */
+        .queue-badge {{
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 20px;
+            height: 20px;
+            border-radius: 10px;
+            background: {Colors.ACCENT_DIM};
+            color: {Colors.ACCENT};
+            font-size: 11px;
+            font-weight: 600;
+            font-family: {Typography.BODY_FAMILY};
+            padding: 0 6px;
+        }}
+
+        /* ---- Evidence Mini Card ---- */
+        .evidence-card {{
+            background: {Colors.SURFACE};
+            border: 1px solid {Colors.border_rest()};
+            border-radius: 8px;
+            padding: 16px;
+            margin-bottom: 10px;
+            contain: layout style paint;
+        }}
+
+        /* ---- Similarity Arc ---- */
+        .sim-bar {{
+            height: 2px;
+            border-radius: 1px;
+            background: rgba(255, 255, 255, 0.04);
+            overflow: hidden;
+            margin-top: 8px;
+        }}
+
+        .sim-fill {{
+            height: 100%;
+            border-radius: 1px;
+        }}
+
+        /* ---- Hide Streamlit Branding ---- */
+        #MainMenu {{visibility: hidden;}}
+        footer {{visibility: hidden;}}
+        header[data-testid="stHeader"] {{background: transparent !important;}}
+
+        /* ---- Scrollbar ---- */
+        ::-webkit-scrollbar {{
+            width: 6px;
+        }}
+        ::-webkit-scrollbar-track {{
+            background: transparent;
+        }}
+        ::-webkit-scrollbar-thumb {{
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 3px;
+        }}
+        ::-webkit-scrollbar-thumb:hover {{
+            background: rgba(255, 255, 255, 0.14);
+        }}
+
+        /* ---- Sidebar toggle: hide broken Material Icon ligature ---- */
+        [data-testid="collapsedControl"] {{
+            color: transparent !important;
+            font-size: 0 !important;
+            width: 24px !important;
+            height: 24px !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            background: {Colors.SURFACE} !important;
+            border: 1px solid {Colors.border_rest()} !important;
+            border-radius: 6px !important;
+        }}
+        [data-testid="collapsedControl"]::after {{
+            content: "\u203A";
+            color: {Colors.text_tertiary()};
+            font-size: 16px;
+        }}
+    </style>
+    """
