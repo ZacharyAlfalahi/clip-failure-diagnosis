@@ -1,6 +1,22 @@
+# Images dataset
+images/
+
+# FAISS index files
+*.index
+*.index.paths
+*.bin
+
+# Pickle data files
+*.pkl
+
+# Python
 __pycache__/
 *.pyc
-dashboard/mock_data/review_actions.json
-CLAUDE.md
-.venv/
+
+# Virtual environments
 venv/
+.env
+
+# IDE
+.vscode/
+.idea/
