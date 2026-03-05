@@ -9,7 +9,6 @@ Supports:
 import os
 import glob
 import faiss
-import torch
 import numpy as np
 from PIL import Image
 from sentence_transformers import SentenceTransformer
@@ -172,8 +171,8 @@ if __name__ == "__main__":
     model = load_clip_model()
 
     # Create index if it doesn't exist
-    if not os.path.exists(index_path):
-        embeddings, image_paths = generate_clip_embeddings(data_dict, model)
-        index = create_faiss_index(data_dict, embeddings, index_path)
-    else:
-        index, image_paths = load_faiss_index(index_path)
+    # if not os.path.exists(index_path):
+    embeddings, image_paths = generate_clip_embeddings(data_dict, model)
+    index = create_faiss_index(data_dict, embeddings, index_path)
+    # else:
+    #     index, image_paths = load_faiss_index(index_path)
