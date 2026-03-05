@@ -1,4 +1,4 @@
-"""Evaluation harness — validates pipeline outputs against schema and constraints."""
+""" Evaluation harness — validates pipeline outputs against schema and constraints."""
 
 from __future__ import annotations
 
@@ -63,6 +63,39 @@ def validate_event(raw_event: dict, all_event_ids: set[str]) -> dict:
     ok, err = validate_confidence(proposal.get("confidence", -1))
     if not ok:
         report["errors"].append({"check": "confidence", "detail": err})
+
+    # Validate agent decision if present
+    agent = raw_event.get("agent_decision")
+    if agent:
+        decision = agent.get("decision", "")
+        if decision not in ("auto_accept", "send_to_review", "discard"):
+            report["errors"].append({
+                "check": "agent_decision",
+                "detail": f"Invalid agent decision: {decision}",
+            })
+        agent_conf = agent.get("confidence", -1)
+        if not (0.0 <= agent_conf <= 1.0):
+            report["errors"].append({
+                "check": "agent_confidence",
+                "detail": f"Agent confidence {agent_conf} out of bounds [0.0, 1.0]",
+            })
+
+        # Validate pipeline stage results
+        dup = agent.get("duplication_check", {})
+        dup_status = dup.get("status", "")
+        if dup_status and dup_status not in ("pass", "near_duplicate", "rare_case"):
+            report["errors"].append({
+                "check": "duplication_status",
+                "detail": f"Invalid duplication status: {dup_status}",
+            })
+
+        tt = agent.get("tag_trust", {})
+        tt_status = tt.get("status", "")
+        if tt_status and tt_status not in ("auto_accept", "human_review", "tag_conflict"):
+            report["errors"].append({
+                "check": "tag_trust_status",
+                "detail": f"Invalid tag trust status: {tt_status}",
+            })
 
     report["valid"] = len(report["errors"]) == 0
     return report

@@ -1,4 +1,4 @@
-"""Evidence panel — displays retrieved similar events as mini-cards."""
+""" Evidence panel — displays retrieved similar events with summary statistics."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ def _evidence_card_html(event_id: str, sim_score: float, obj_count: int, cat_cou
     img_html = ""
     if img_url:
         img_html = (
-            f'<div style="width:52px;height:52px;flex-shrink:0;border-radius:6px;overflow:hidden;background:rgba(255,255,255,0.03);">'
+            f'<div style="width:52px;height:52px;flex-shrink:0;border-radius:6px;overflow:hidden;background:rgba(0,0,0,0.04);">'
             f'<img src="{img_url}" style="width:100%;height:100%;object-fit:cover;display:block;" onerror="this.style.display=\'none\'">'
             f'</div>'
         )
@@ -62,6 +62,43 @@ def render_evidence_panel(event: Event, store):
             unsafe_allow_html=True,
         )
         return
+
+    # Summary statistics
+    similarities = [n.similarity_score for n in event.retrieved_neighbours]
+    avg_sim = sum(similarities) / len(similarities)
+    max_sim = max(similarities)
+    min_sim = min(similarities)
+
+    event_tags = set(event.tag_proposal.proposed_tags)
+    all_neighbour_tags = set()
+    for neighbour in event.retrieved_neighbours:
+        n_event = store.get_event(neighbour.event_id)
+        if n_event:
+            n_tags = set(n_event.tags or n_event.tag_proposal.proposed_tags)
+            all_neighbour_tags.update(n_tags)
+    shared_count = len(event_tags & all_neighbour_tags)
+
+    st.markdown(
+        f'<div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px;">'
+        f'<div style="font-size:12px;">'
+        f'<span style="color:{Colors.text_tertiary()};">Avg: </span>'
+        f'<span style="font-family:{Typography.MONO_FAMILY};color:{Colors.ACCENT};">{avg_sim:.0%}</span>'
+        f'</div>'
+        f'<div style="font-size:12px;">'
+        f'<span style="color:{Colors.text_tertiary()};">Max: </span>'
+        f'<span style="font-family:{Typography.MONO_FAMILY};color:{Colors.SUCCESS};">{max_sim:.0%}</span>'
+        f'</div>'
+        f'<div style="font-size:12px;">'
+        f'<span style="color:{Colors.text_tertiary()};">Min: </span>'
+        f'<span style="font-family:{Typography.MONO_FAMILY};color:{Colors.DANGER};">{min_sim:.0%}</span>'
+        f'</div>'
+        f'<div style="font-size:12px;">'
+        f'<span style="color:{Colors.text_tertiary()};">Shared tags: </span>'
+        f'<span style="font-family:{Typography.MONO_FAMILY};color:{Colors.text_primary()};">{shared_count}</span>'
+        f'</div>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
 
     # Build all cards as a single HTML blob to avoid per-card st.markdown overhead
     cards_html = ""

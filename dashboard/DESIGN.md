@@ -1,19 +1,4 @@
-# SWEGP Dashboard — Design Document
-
-## Visual Language
-
-- **Background**: Obsidian black (`#0A0A0A`)
-- **Surface**: Elevated cards (`#111111`, border `#1A1A1A`)
-- **Text primary**: White at 0.87 opacity
-- **Text secondary**: White at 0.60 opacity
-- **Text tertiary**: White at 0.38 opacity
-- **Accent**: Muted gold (`#C4A55A`) for active states, approvals
-- **Danger**: Muted red (`#C45A5A`) for rejections
-- **Warning**: Muted amber (`#C4985A`) for edge-case pool
-- **Typography**: EB Garamond (Google Fonts) for headings, Inter for body/UI
-- **Spacing**: 8px base grid. Cards have 24px internal padding, 16px gaps.
-- **Borders**: 1px solid white at 0.06 opacity (rest), 0.12 (hover)
-- **Aesthetic**: "Minimal. Ethereal. Precise."
+# Design Document
 
 ## Dashboard Views
 

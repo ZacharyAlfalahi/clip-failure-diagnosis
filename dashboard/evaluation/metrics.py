@@ -1,4 +1,4 @@
-"""Evaluation metrics: acceptance rate, tag consistency, workload reduction."""
+""" Evaluation metrics: acceptance rate, tag consistency, workload reduction."""
 
 from __future__ import annotations
 
@@ -61,21 +61,49 @@ def tag_breakdown(events: list[Event]) -> dict[str, int]:
     return dict(sorted(counts.items(), key=lambda x: -x[1]))
 
 
+def discard_rate(events: list[Event]) -> float:
+    """ % of events that were discarded."""
+    if not events:
+        return 0.0
+    discarded = sum(1 for e in events if e.annotation_state == "discarded")
+    return round(discarded / len(events), 4)
+
+
+def modification_rate(actions: list[ReviewAction]) -> float:
+    """ % of reviews where the reviewer modified the proposed tags."""
+    if not actions:
+        return 0.0
+    modified = sum(1 for a in actions if a.action == "modified")
+    return round(modified / len(actions), 4)
+
+
+def agent_decision_distribution(events: list[Event]) -> dict[str, int]:
+    """ Count events per agent decision type."""
+    counts: dict[str, int] = {}
+    for e in events:
+        d = e.agent_decision.decision if e.agent_decision else "unknown"
+        counts[d] = counts.get(d, 0) + 1
+    return counts
+
+
 def compute_all_metrics(
     events: list[Event],
     actions: list[ReviewAction],
     validation_summary: dict,
 ) -> dict:
-    """Compute all evaluation metrics."""
+    """ Compute all evaluation metrics."""
     return {
         "acceptance_rate": acceptance_rate(events, actions),
         "tag_consistency": tag_consistency(events),
         "workload_reduction": workload_reduction(events),
         "invalid_output_rate": invalid_output_rate(validation_summary),
+        "discard_rate": discard_rate(events),
+        "modification_rate": modification_rate(actions),
         "tag_breakdown": tag_breakdown(events),
         "total_events": len(events),
         "total_reviews": len(actions),
         "events_by_state": _state_counts(events),
+        "agent_decisions": agent_decision_distribution(events),
     }
 
 

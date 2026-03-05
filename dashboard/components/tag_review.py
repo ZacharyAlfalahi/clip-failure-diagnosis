@@ -1,4 +1,4 @@
-"""Tag review controls — approve, modify, reject."""
+""" Tag review controls — approve, modify, discard."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from dashboard.data.store import EventStore
 
 
 def render_tag_review(event: Event, store: EventStore, reviewer: str = "Omar"):
-    """Render approve/modify/reject controls for an event's tag proposal."""
+    """ Render approve/modify/discard controls for an event's tag proposal."""
     st.markdown(
         f'<div style="margin-bottom:16px;">'
         f'<span style="font-size:11px;color:{Colors.text_tertiary()};text-transform:uppercase;letter-spacing:0.06em;font-weight:500;">Review</span>'
@@ -64,6 +64,6 @@ def render_tag_review(event: Event, store: EventStore, reviewer: str = "Omar"):
                 st.rerun()
 
     with col3:
-        if st.button("Reject", key=f"reject_{event.event_id}", use_container_width=True):
-            store.submit_review(event_id=event.event_id, reviewer=reviewer, action="rejected", final_tags=[], notes=notes or "Rejected by reviewer.")
+        if st.button("Discard", key=f"discard_{event.event_id}", use_container_width=True):
+            store.submit_review(event_id=event.event_id, reviewer=reviewer, action="discarded", final_tags=[], notes=notes or "Discarded by reviewer.")
             st.rerun()
