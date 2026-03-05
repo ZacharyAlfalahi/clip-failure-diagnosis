@@ -1,11 +1,13 @@
 """
 Batch Image Tagging Pipeline
 =============================
-Processes an entire folder of images recursively using the same decision
-order as pipeline.py:
+Processes an entire folder of images recursively using the following decision order:
+
   1. Tag history store  — inherit from a previously tagged similar image.
-  2. Fast path          — inherit from FAISS neighbour labels.
-  3. LLM RAG path       — full LLM tagging.
+  2. High-similarity path (>= THRESHOLD) — send to LLM for tagging using
+                                           retrieved neighbours as context.
+  3. Low-similarity path (< THRESHOLD)  — store image + neighbour similarity
+                                           scores only; no tagging performed.
 
 All heavy artefacts (CLIP model, FAISS index, metadata, history store) are
 loaded once before the loop. The history store is saved once at the end.
@@ -23,6 +25,7 @@ Run with:
 import json
 import pickle
 import traceback
+from datetime import datetime, timezone
 from pathlib import Path
 
 import config
@@ -44,26 +47,58 @@ IMAGE_EXTENSIONS  = getattr(config, "IMAGE_EXTENSIONS", {".jpg", ".jpeg", ".png"
 IMAGE_FOLDER      = getattr(config, "IMAGE_FOLDER",      "images/")
 BATCH_OUTPUT_PATH = getattr(config, "BATCH_OUTPUT_PATH", "batch_results.json")
 
-# helper methods from an earlier version of the pipeline script 
 
-def _tags_from_neighbour(neighbour: NeighbourInfo) -> TaggingResult:
-    """
-    Reuse tags from the nearest neighbour.
-    Returns an empty tag list if none are stored (caller falls back to LLM).
-    """
-    event = neighbour.event
-    print(event)
-    existing_tags = getattr(event, "tags", []) or []
-    allowed = set(AllowedTag.values())
-    valid_tags = [t for t in existing_tags if t in allowed]
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
 
-    return TaggingResult(
-        tags=valid_tags,
-        evidence_ids=[event.image_id],
-        summary=(
-            f"Near-duplicate detected (similarity={neighbour.similarity_score:.4f} "
-            f">= {config.THRESHOLD}). Labels inherited from image ID {event.image_id}."
-        ),
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def _make_event_id(index: int) -> str:
+    return f"evt_{index:04d}"
+
+
+def _neighbour_features(img_data: dict) -> dict:
+    """Extract a compact feature dict from a raw metadata entry."""
+    return {
+        "object_count":       img_data.get("detection_count", 0),
+        "avg_object_area":    img_data.get("avg_object_area", None),
+        "scene_density":      img_data.get("scene_density", None),
+        "unique_categories":  img_data.get("unique_categories", []),
+    }
+
+
+def _build_query_event(
+    query_image_path: str,
+    retrieved_items: list,
+    data_dict: dict,
+) -> EventSummary:
+    """Return an EventSummary for the query image."""
+    all_items = list(data_dict.values())
+
+    for img_data in retrieved_items:
+        if img_data.get("image_path") == query_image_path:
+            image_id = all_items.index(img_data) if img_data in all_items else -1
+            return EventSummary.from_image_data(image_id, img_data)
+
+    # External image not in the dataset — build a minimal EventSummary
+    try:
+        from PIL import Image
+        img = Image.open(query_image_path)
+        w, h = img.size
+    except Exception:
+        w, h = 0, 0
+
+    return EventSummary(
+        image_id=-1,
+        image_path=query_image_path,
+        captions=[],
+        detected_objects=[],
+        detection_count=0,
+        width=w,
+        height=h,
     )
 
 
@@ -95,35 +130,94 @@ def _tag_with_llm(
     )
 
 
-def _build_query_event(
-    query_image_path: str,
-    retrieved_items: list,
-    data_dict: dict,
-) -> EventSummary:
-    """Return an EventSummary for the query image."""
-    all_items = list(data_dict.values())
+# ---------------------------------------------------------------------------
+# Output record builder
+# ---------------------------------------------------------------------------
 
-    for img_data in retrieved_items:
-        if img_data.get("image_path") == query_image_path:
-            image_id = all_items.index(img_data) if img_data in all_items else -1
-            return EventSummary.from_image_data(image_id, img_data)
+def _build_record(
+    event_id: str,
+    image_path: str,
+    img_data: dict,
+    neighbours: list[NeighbourInfo],
+    result: TaggingResult | None,
+    route: str,
+) -> dict:
+    """
+    Construct a single output record in the canonical JSON format.
 
-    # External image not in the dataset — build a minimal EventSummary
-    try:
-        img = Image.open(query_image_path)
-        w, h = img.size
-    except Exception:
-        w, h = 0, 0
+    `result` is None when route == 'low_similarity' (no tagging performed).
+    `agent_decision` is intentionally omitted — populated by a separate pipeline.
+    """
+    # --- features from the query image's own metadata (if available) -------
+    features = {
+        "object_count":      img_data.get("detection_count", 0),
+        "avg_object_area":   img_data.get("avg_object_area", None),
+        "scene_density":     img_data.get("scene_density", None),
+        "unique_categories": img_data.get("unique_categories", []),
+    }
 
-    return EventSummary(
-        image_id=-1,
-        image_path=query_image_path,
-        captions=[],
-        detected_objects=[],
-        detection_count=0,
-        width=w,
-        height=h,
-    )
+    # --- neighbour summaries -----------------------------------------------
+    retrieved_neighbours = [
+        {
+            "event_id":        _make_event_id(n.event.image_id) if n.event.image_id >= 0 else None,
+            "similarity_score": round(float(n.similarity_score), 4),
+            "features":        _neighbour_features(
+                                   # pull full metadata for the neighbour if possible
+                                   {"detection_count": getattr(n.event, "detection_count", 0),
+                                    "avg_object_area": getattr(n.event, "avg_object_area", None),
+                                    "scene_density":   getattr(n.event, "scene_density", None),
+                                    "unique_categories": getattr(n.event, "unique_categories", [])}
+                               ),
+        }
+        for n in neighbours
+    ]
+
+    # --- tag proposal (only populated when LLM or history ran) -------------
+    if result is not None and result.tags:
+        tag_proposal = {
+            "proposed_tags":      result.tags,
+            "evidence_event_ids": [
+                _make_event_id(eid) if isinstance(eid, int) and eid >= 0 else eid
+                for eid in (result.evidence_ids or [])
+            ],
+            "evidence_summary": result.summary,
+            "confidence":       None,   # filled downstream by agent_decision
+        }
+        tags             = []           # confirmed tags remain empty until reviewed
+        annotation_state = "pending_review"
+    else:
+        tag_proposal     = None
+        tags             = []
+        annotation_state = "human_review"
+
+    # history hits are already confirmed — mark accordingly
+    if route == "history":
+        tags             = result.tags if result else []
+        tag_proposal     = None
+        annotation_state = "auto_tagged"
+
+    return {
+        "event_id":    event_id,
+        "image_path":  image_path,
+        # coco_image_id kept null unless your metadata provides it
+        "coco_image_id": img_data.get("coco_image_id", None),
+        "features":    features,
+        "annotation_state": annotation_state,
+        "tags":        tags,
+        "tag_proposal": tag_proposal,
+        "retrieved_neighbours": retrieved_neighbours,
+        "provenance": {
+            "created_at":   _now_iso(),
+            "reviewed_by":  None,
+            "reviewed_at":  None,
+            "action":       None,
+            "original_tags": None,
+            "notes":        f"route={route}",
+        },
+        # agent_decision is populated by a separate downstream pipeline
+        "agent_decision": None,
+    }
+
 
 # ---------------------------------------------------------------------------
 # Image discovery
@@ -150,25 +244,30 @@ def tag_single_image(
     data_dict: dict,
     history_index,
     history_meta: list,
-) -> tuple[TaggingResult, str]:
+) -> tuple[TaggingResult | None, str, list[NeighbourInfo]]:
     """
-    Tag one image. Returns (result, path_label) where path_label is one of:
-    'history', 'fast_path', 'llm'.
+    Tag one image.
+
+    Returns (result, route, neighbours) where:
+      - result    : TaggingResult or None (when route == 'low_similarity')
+      - route     : 'history' | 'llm' | 'low_similarity'
+      - neighbours: list of NeighbourInfo retrieved from FAISS
     """
     # 1. Embed (image-only)
     emb = embed_image(image_path, model)
 
-    # 2. History check
+    # 2. History check — unchanged
     history_match = lookup_history(emb, history_index, history_meta)
     if history_match is not None:
-        return TaggingResult(
+        result = TaggingResult(
             tags=history_match["tags"],
             evidence_ids=history_match["evidence_ids"],
             summary=(
                 f"Historical match (cos_sim={history_match['cos_sim']:.4f}). "
                 f"Tags inherited from '{history_match['image_path']}'."
             ),
-        ), "history"
+        )
+        return result, "history", []
 
     # 3. FAISS neighbour retrieval
     _, retrieved_items, distances = retrieve_similar_images(
@@ -180,7 +279,6 @@ def tag_single_image(
 
     all_items  = list(data_dict.values())
     item_to_id = {id(v): k for k, v in enumerate(all_items)}
-    query_event = _build_query_event(image_path, retrieved_items, data_dict)
 
     neighbours = []
     for img_data, score in zip(retrieved_items, distances):
@@ -190,14 +288,14 @@ def tag_single_image(
 
     top_score = neighbours[0].similarity_score
 
-    # 4. Fast path
+    # 4. High-similarity → LLM tagging
     if top_score >= config.THRESHOLD:
-        candidate = _tags_from_neighbour(neighbours[0])
-        if candidate.tags:
-            return candidate, "fast_path"
+        query_event = _build_query_event(image_path, retrieved_items, data_dict)
+        result = _tag_with_llm(query_event, neighbours)
+        return result, "llm", neighbours
 
-    # 5. LLM path
-    return _tag_with_llm(query_event, neighbours), "llm"
+    # 5. Low-similarity → store neighbours only, no tagging
+    return None, "low_similarity", neighbours
 
 
 # ---------------------------------------------------------------------------
@@ -231,21 +329,30 @@ def run_batch() -> dict:
     print("[Batch] Loading tag history...")
     history_index, history_meta = load_history()
 
+    all_items = list(data_dict.values())
+
     # Counters
-    succeeded = failed = history_hits = fast_path_hits = llm_hits = 0
+    succeeded = failed = history_hits = llm_hits = low_sim_hits = 0
     results   = []
 
     for i, img_path in enumerate(images, start=1):
         path_str = str(img_path)
-        print(f"\n[{i}/{total}] {path_str}")
+        event_id = _make_event_id(i - 1)
+        print(f"\n[{i}/{total}] {path_str}  ({event_id})")
+
+        # Best-effort: find this image's own metadata entry
+        img_data = next(
+            (v for v in all_items if v.get("image_path") == path_str),
+            {}
+        )
 
         try:
-            result, route = tag_single_image(
+            result, route, neighbours = tag_single_image(
                 path_str, model, faiss_index, data_dict, history_index, history_meta
             )
 
-            # Update history in memory (save once at the end)
-            if result.tags:
+            # Update history in memory for successfully tagged images
+            if result is not None and result.tags:
                 emb = embed_image(path_str, model)
                 history_index, history_meta = add_to_history(
                     emb, path_str,
@@ -253,29 +360,33 @@ def run_batch() -> dict:
                     history_index, history_meta,
                 )
 
+            # Logging
             if route == "history":
                 history_hits += 1
-                print(f"  [HISTORY  ] {result.tags}")
-            elif route == "fast_path":
-                fast_path_hits += 1
-                print(f"  [FAST PATH] {result.tags}")
-            else:
+                print(f"  [HISTORY     ] {result.tags}")
+            elif route == "llm":
                 llm_hits += 1
-                print(f"  [LLM      ] {result.tags}")
+                print(f"  [LLM         ] {result.tags}")
+            else:
+                low_sim_hits += 1
+                top = neighbours[0].similarity_score if neighbours else 0.0
+                print(f"  [LOW SIM     ] top_score={top:.4f} — stored neighbours only")
 
-            results.append({
-                "image_path":  path_str,
-                "status":      "ok",
-                "route":       route,
-                "tags":        result.tags,
-                "evidence_ids": result.evidence_ids,
-                "summary":     result.summary,
-            })
+            record = _build_record(
+                event_id=event_id,
+                image_path=path_str,
+                img_data=img_data,
+                neighbours=neighbours,
+                result=result,
+                route=route,
+            )
+            results.append(record)
             succeeded += 1
 
         except Exception:
             print(f"  [ERROR] {traceback.format_exc()}")
             results.append({
+                "event_id":   event_id,
                 "image_path": path_str,
                 "status":     "error",
                 "error":      traceback.format_exc(),
@@ -288,17 +399,17 @@ def run_batch() -> dict:
         save_history(history_index, history_meta)
 
     summary = {
-        "total":        total,
-        "succeeded":    succeeded,
-        "failed":       failed,
-        "history_hits": history_hits,
-        "fast_path":    fast_path_hits,
-        "llm_path":     llm_hits,
+        "total":           total,
+        "succeeded":       succeeded,
+        "failed":          failed,
+        "history_hits":    history_hits,
+        "llm_tagged":      llm_hits,
+        "low_similarity":  low_sim_hits,
     }
 
     print("\n=== Batch Summary ===")
     for k, v in summary.items():
-        print(f"  {k:<20}: {v}")
+        print(f"  {k:<22}: {v}")
 
     return {"summary": summary, "results": results}
 
@@ -316,7 +427,7 @@ def export_batch_result(batch: dict) -> None:
 if __name__ == "__main__":
     if not llm_client.check_model_available(config.LLM_MODEL_NAME):
         print("WARNING: Ollama is not reachable at localhost:11434.")
-        print("(Only required for images that miss both history and fast-path.)\n")
+        print("(Only required for images above the similarity threshold.)\n")
 
     batch = run_batch()
     export_batch_result(batch)

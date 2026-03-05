@@ -11,7 +11,7 @@ TOP_K = 3
 QUERY_IMAGE_PATH = "./images/" #sample image path for testing 
 
 # similarity threshold 
-THRESHOLD = 0.80
+THRESHOLD = 0.70
 LLM_MODEL_NAME = "llama3"
 TAGS_OUTPUT_PATH = "tags.json"
 
