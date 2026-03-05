@@ -1,0 +1,9 @@
+numpy
+faiss-cpu==1.13.2
+pillow ==12.1.1
+sentence_transformers==5.2.3 
+fiftyone==1.13.1 
+pycocotools==2.0.11 
+python-dotenv 
+pytest 
+openai>=1.0.0
