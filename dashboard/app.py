@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import csv
+import io
+import json
 import sys
 from pathlib import Path
 
@@ -23,6 +26,13 @@ from dashboard.components.progress_bar import render_progress_bar
 from dashboard.components.sidebar_filters import render_sidebar_filters
 from dashboard.config import Colors, Typography, inject_custom_css
 from dashboard.data.store import EventStore
+from dashboard.evaluation.comparison import run_comparison
+from dashboard.evaluation.harness import validate_dataset
+from dashboard.evaluation.metrics import compute_all_metrics
+from dashboard.evaluation.report import (
+    render_comparison_report,
+    render_evaluation_report,
+)
 
 # Inject custom CSS
 st.markdown(inject_custom_css(), unsafe_allow_html=True)
@@ -47,7 +57,7 @@ if "selected_event_id" not in st.session_state:
 if "selected_events" not in st.session_state:
     st.session_state.selected_events = set()
 if "reviewer_name" not in st.session_state:
-    st.session_state.reviewer_name = "Zach"
+    st.session_state.reviewer_name = "Omar"
 
 
 # ---- Routing ----
@@ -55,7 +65,7 @@ if "reviewer_name" not in st.session_state:
 if st.session_state.current_view == "detail":
     render_detail_page(store)
 else:
-    # Sidebar: logo + filters
+    # Sidebar: logo + view selector + filters
     with st.sidebar:
         st.markdown(
             f'<div style="padding:8px 0 28px 0;">'
@@ -65,14 +75,71 @@ else:
             unsafe_allow_html=True,
         )
 
-    filtered_events = render_sidebar_filters(store)
+        view_mode = st.radio(
+            "View",
+            ["Image Review", "Evaluation", "Comparison", "Audit Log"],
+            key="view_mode",
+            horizontal=True,
+        )
 
-    # Main content: progress bar, batch actions, grid
-    st.markdown(
-        f'<div style="margin-bottom:8px;"><span class="section-title">Image Review</span></div>',
-        unsafe_allow_html=True,
-    )
+    if view_mode == "Image Review":
+        filtered_events = render_sidebar_filters(store)
 
-    render_progress_bar(store)
-    render_batch_actions(store)
-    render_grid(filtered_events, store)
+        st.markdown(
+            f'<div style="margin-bottom:8px;"><span class="section-title">Image Review</span></div>',
+            unsafe_allow_html=True,
+        )
+
+        render_progress_bar(store)
+        render_batch_actions(store)
+        render_grid(filtered_events, store)
+
+    elif view_mode == "Evaluation":
+        events = store.get_all_events()
+        actions = store.get_all_actions()
+
+        raw_events = [e.model_dump() for e in events]
+        validation = validate_dataset(raw_events)
+        metrics = compute_all_metrics(events, actions, validation)
+
+        render_evaluation_report(metrics)
+
+    elif view_mode == "Comparison":
+        events = store.get_all_events()
+        actions = store.get_all_actions()
+        comparison = run_comparison(events, actions)
+        render_comparison_report(comparison)
+
+    elif view_mode == "Audit Log":
+        from dashboard.components.audit_log import render_audit_log
+
+        st.markdown(
+            f'<div style="margin-bottom:8px;"><span class="section-title">Audit Log</span></div>',
+            unsafe_allow_html=True,
+        )
+
+        actions = store.get_all_actions()
+        if actions:
+            render_audit_log(actions)
+
+            output = io.StringIO()
+            writer = csv.writer(output)
+            writer.writerow(["Timestamp", "Event ID", "Reviewer", "Action", "Original Tags", "Final Tags", "Notes"])
+            for a in actions:
+                writer.writerow([
+                    a.timestamp, a.event_id, a.reviewer, a.action,
+                    "; ".join(a.original_tags), "; ".join(a.final_tags),
+                    a.notes or "",
+                ])
+
+            st.download_button(
+                "Export Audit Log (CSV)",
+                data=output.getvalue(),
+                file_name="audit_log.csv",
+                mime="text/csv",
+            )
+        else:
+            st.markdown(
+                f'<div style="font-size:13px;color:{Colors.text_tertiary()};padding:40px 0;">No review actions yet. Review some events to populate the audit log.</div>',
+                unsafe_allow_html=True,
+            )

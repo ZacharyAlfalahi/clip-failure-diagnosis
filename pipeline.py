@@ -27,6 +27,7 @@ import pickle
 import traceback
 from datetime import datetime, timezone
 from pathlib import Path
+from PIL import Image
 
 import config
 import llm_client
