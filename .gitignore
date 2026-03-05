@@ -5,6 +5,9 @@ images/
 vector.index
 vector.index.paths
 
+# Image metadata --> would be better to create this locally 
+image_metadata.pkl
+
 # Ignore Python's internal folders
 __pycache__/
 *.pyc

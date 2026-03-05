@@ -9,87 +9,151 @@ Supports:
 import os
 import glob
 import faiss
+import torch
 import numpy as np
 from PIL import Image
-import matplotlib.pyplot as plt
 from sentence_transformers import SentenceTransformer
+
+import config
+import coco_downloader
+
+
+# Limit FAISS to one thread
+faiss.omp_set_num_threads(1)
 
 
 # -----------------------------
 # CONFIG
 # -----------------------------
-IMAGES_PATH = "./images"          # path to your image dataset
-INDEX_PATH = "./vector.index"     # where FAISS index will be saved
-TOP_K = 5
+index_path = config.INDEX_PATH     # where FAISS index will be saved
+top_k = config.TOP_K
 
 
 # -----------------------------
-# STEP 1 — Load CLIP Model
+# Load CLIP Model
 # -----------------------------
 def load_clip_model():
-    print("Loading CLIP model...")
-    model = SentenceTransformer("clip-ViT-B-32")
+    print("Loading CLIP model")
+    model = SentenceTransformer(config.MODEL_NAME)
     return model
 
 
-# -----------------------------
-# STEP 2 — Generate Embeddings
-# -----------------------------
-def generate_clip_embeddings(images_path, model):
-    print("Generating image embeddings...")
-    
-    image_paths = glob.glob(
-        os.path.join(images_path, "**/*.jpg"),
-        recursive=True
-    )
+
+def generate_clip_embeddings(data_dict, model, alpha=0.7):
+
+    """
+    Generate multimodal embeddings (image + text) for a set of images.
+    Each embedding is a weighted combination of the image and its first caption.
+
+    Parameters:
+    data_dict : dict
+        Dictionary generated using the coco_downloader.py script 
+    model : object
+        CLIP-like model with an encode method for images (PIL.Image) and text (str).
+    alpha : float, optional (default=0.7)
+        Weight for the image embedding. Text embedding weight is (1 - alpha).
+
+    Returns:
+    embeddings : np.ndarray
+        Array of combined embeddings for all successfully processed images.
+    valid_image_paths : list of str
+        List of image paths corresponding to generated embeddings.
+    """
+
+    print("Generating multimodal (image + text) embeddings...")
 
     embeddings = []
+    valid_image_paths = []
 
-    for img_path in image_paths:
+    for item in data_dict.values():
         try:
-            image = Image.open(img_path).convert("RGB")
-            embedding = model.encode(image)
-            embeddings.append(embedding)
+            image = Image.open(item['image_path']).convert("RGB")
+            caption_list = item.get('captions', [])
+            if not caption_list:
+                print(f"No captions for {item['image_path']}, skipping.")
+                continue
+            caption = caption_list[0]  # use the first caption
+
+            # Generate embeddings
+            image_embedding = model.encode(image)
+            text_embedding = model.encode(caption)
+
+            # Weighted fusion
+            combined_embedding = alpha * image_embedding + (1 - alpha) * text_embedding
+
+            embeddings.append(combined_embedding)
+            valid_image_paths.append(item['image_path'])
+
         except Exception as e:
-            print(f"Error processing {img_path}: {e}")
+            print(f"Error processing {item['image_path']}: {e}")
 
-    return np.array(embeddings), image_paths
+    return np.array(embeddings), valid_image_paths
 
 
 # -----------------------------
-# STEP 3 — Create FAISS Index
+# Create FAISS Index
 # -----------------------------
-def create_faiss_index(embeddings, image_paths, output_path):
-    print("Creating FAISS index...")
+def create_faiss_index(data_dict, embeddings, output_path):
+    """
+    Create a FAISS index for embeddings and save it along with image paths.
 
+    Parameters:
+    data_dict : dict
+        Original data dictionary. Keys are IDs; each value has 'image_path'.
+    embeddings : np.ndarray
+        Array of embeddings corresponding to the images.
+    output_path : str
+        File path to save the FAISS index.
+
+    Returns:
+    index : faiss.IndexIDMap
+        FAISS index object with normalized embeddings.
+    """
+    print("Creating FAISS index")
+
+    embeddings = np.array(embeddings, dtype=np.float32)
     dimension = embeddings.shape[1]
 
-    # Normalize for cosine similarity
+    # Normalize embeddings for cosine similarity
     faiss.normalize_L2(embeddings)
 
-    index = faiss.IndexFlatIP(dimension)  # Inner product (cosine if normalized)
+    # Create index
+    index = faiss.IndexFlatIP(dimension)
     index = faiss.IndexIDMap(index)
 
     ids = np.arange(len(embeddings))
-    index.add_with_ids(embeddings.astype(np.float32), ids)
+    index.add_with_ids(embeddings, ids)
 
     # Save index
     faiss.write_index(index, output_path)
 
-    # Save image paths
+    # Save corresponding image paths
     with open(output_path + ".paths", "w") as f:
-        for path in image_paths:
-            f.write(path + "\n")
+        for item in data_dict.values():
+            f.write(item['image_path'] + "\n")
 
     print(f"Index saved to {output_path}")
     return index
 
 
 # -----------------------------
-# STEP 4 — Load FAISS Index
+# Load FAISS Index
 # -----------------------------
 def load_faiss_index(index_path):
-    print("Loading FAISS index...")
+    """
+    Load a FAISS index and its associated image paths from disk.
+
+    Parameters:
+    index_path : str
+        File path to the saved FAISS index (without the '.paths' extension).
+
+    Returns:
+    index : faiss.Index
+        The loaded FAISS index.
+    image_paths : list of str
+        List of image file paths corresponding to the embeddings in the index.
+    """
+    print("Loading FAISS index")
 
     index = faiss.read_index(index_path)
 
@@ -98,96 +162,18 @@ def load_faiss_index(index_path):
 
     return index, image_paths
 
-
-# -----------------------------
-# STEP 5 — Retrieve Images
-# -----------------------------
-def retrieve_similar_images(query, model, index, image_paths, top_k=3):
-
-    # Check if query is image
-    if isinstance(query, str) and query.lower().endswith(
-        (".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tiff")
-    ):
-        query_input = Image.open(query).convert("RGB")
-    else:
-        query_input = query  # text query
-
-    query_embedding = model.encode(query_input)
-    query_embedding = np.array(query_embedding).astype(np.float32).reshape(1, -1)
-
-    # Normalize for cosine similarity
-    faiss.normalize_L2(query_embedding)
-
-    distances, indices = index.search(query_embedding, top_k)
-
-    retrieved_images = [image_paths[int(idx)] for idx in indices[0]]
-
-    return query_input, retrieved_images, distances[0]
-
-
-# -----------------------------
-# STEP 6 — Visualize Results
-# -----------------------------
-def visualize_results(query, retrieved_images):
-
-    plt.figure(figsize=(15, 5))
-
-    # Show query
-    plt.subplot(1, len(retrieved_images) + 1, 1)
-
-    if isinstance(query, Image.Image):
-        plt.imshow(query)
-        plt.title("Query Image")
-    else:
-        plt.text(0.5, 0.5, query, fontsize=15, ha="center")
-        plt.title("Query Text")
-
-    plt.axis("off")
-
-    # Show retrieved images
-    for i, img_path in enumerate(retrieved_images):
-        plt.subplot(1, len(retrieved_images) + 1, i + 2)
-        img = Image.open(img_path)
-        plt.imshow(img)
-        plt.title(f"Match {i+1}")
-        plt.axis("off")
-
-    plt.show()
-
-
 # -----------------------------
 # MAIN PIPELINE
 # -----------------------------
 if __name__ == "__main__":
 
+    # Load data dict with coco downloader 
+    data_dict, dataset = coco_downloader.extract_data()
     model = load_clip_model()
 
     # Create index if it doesn't exist
-    if not os.path.exists(INDEX_PATH):
-        embeddings, image_paths = generate_clip_embeddings(IMAGES_PATH, model)
-        index = create_faiss_index(embeddings, image_paths, INDEX_PATH)
+    if not os.path.exists(index_path):
+        embeddings, image_paths = generate_clip_embeddings(data_dict, model)
+        index = create_faiss_index(data_dict, embeddings, index_path)
     else:
-        index, image_paths = load_faiss_index(INDEX_PATH)
-
-    # -------------------------
-    # Example 1 — Text Query
-    # -------------------------
-    text_query = "a dog playing in the park"
-    query, results, scores = retrieve_similar_images(
-        text_query, model, index, image_paths, TOP_K
-    )
-
-    print("Text query results:")
-    for r, s in zip(results, scores):
-        print(f"{r} | score: {s:.4f}")
-
-    visualize_results(query, results)
-
-    # -------------------------
-    # Example 2 — Image Query
-    # -------------------------
-    # image_query = "./images/sample.jpg"
-    # query, results, scores = retrieve_similar_images(
-    #     image_query, model, index, image_paths, TOP_K
-    # )
-    # visualize_results(query, results)
+        index, image_paths = load_faiss_index(index_path)
