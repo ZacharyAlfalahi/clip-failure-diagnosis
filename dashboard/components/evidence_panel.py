@@ -69,14 +69,14 @@ def render_evidence_panel(event: Event, store):
     max_sim = max(similarities)
     min_sim = min(similarities)
 
-    event_tags = set(event.tag_proposal.proposed_tags)
-    all_neighbour_tags = set()
-    for neighbour in event.retrieved_neighbours:
-        n_event = store.get_event(neighbour.event_id)
-        if n_event:
-            n_tags = set(n_event.tags or n_event.tag_proposal.proposed_tags)
-            all_neighbour_tags.update(n_tags)
-    shared_count = len(event_tags & all_neighbour_tags)
+    # event_tags = set(event.tag_proposal.proposed_tags)
+    # all_neighbour_tags = set()
+    # for neighbour in event.retrieved_neighbours:
+    #     n_event = store.get_event(neighbour.event_id)
+    #     if n_event:
+    #         n_tags = set(n_event.tags or n_event.tag_proposal.proposed_tags)
+    #         all_neighbour_tags.update(n_tags)
+    # shared_count = len(event_tags & all_neighbour_tags)
 
     st.markdown(
         f'<div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px;">'
@@ -91,11 +91,11 @@ def render_evidence_panel(event: Event, store):
         f'<div style="font-size:12px;">'
         f'<span style="color:{Colors.text_tertiary()};">Min: </span>'
         f'<span style="font-family:{Typography.MONO_FAMILY};color:{Colors.DANGER};">{min_sim:.0%}</span>'
-        f'</div>'
-        f'<div style="font-size:12px;">'
-        f'<span style="color:{Colors.text_tertiary()};">Shared tags: </span>'
-        f'<span style="font-family:{Typography.MONO_FAMILY};color:{Colors.text_primary()};">{shared_count}</span>'
-        f'</div>'
+        # f'</div>'
+        # f'<div style="font-size:12px;">'
+        # f'<span style="color:{Colors.text_tertiary()};">Shared tags: </span>'
+        # f'<span style="font-family:{Typography.MONO_FAMILY};color:{Colors.text_primary()};">{shared_count}</span>'
+        # f'</div>'
         f'</div>',
         unsafe_allow_html=True,
     )
@@ -110,7 +110,7 @@ def render_evidence_panel(event: Event, store):
         if n_event:
             img_url = n_event.image_path if n_event.image_path.startswith("http") else coco_image_url(n_event.coco_image_id)
 
-        n_tags = n_event.tags if n_event and n_event.tags else n_event.tag_proposal.proposed_tags if n_event else []
+        # n_tags = n_event.tags if n_event and n_event.tags else n_event.tag_proposal.proposed_tags if n_event else []
 
         cards_html += _evidence_card_html(
             event_id=neighbour.event_id,
@@ -118,7 +118,7 @@ def render_evidence_panel(event: Event, store):
             obj_count=n_features.object_count,
             cat_count=len(n_features.unique_categories),
             density=n_features.scene_density,
-            tags=n_tags,
+            # tags=n_tags,
             img_url=img_url,
         )
 
