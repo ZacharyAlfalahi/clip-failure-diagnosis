@@ -11,7 +11,7 @@ from dashboard.data.schemas import Event, ReviewAction
 
 
 class EventStore:
-    """Loads events from JSON and persists review actions."""
+    """ Loads events from JSON and persists review actions."""
 
     def __init__(
         self,
@@ -24,6 +24,27 @@ class EventStore:
         self.actions: list[ReviewAction] = []
         self._load_events()
         self._load_actions()
+
+    @classmethod
+    def from_event_dicts(
+        cls,
+        event_dicts: list[dict],
+        events_path: str | Path,
+        actions_path: str | Path | None = None,
+    ) -> "EventStore":
+        """ Create an EventStore from pre-converted event dicts."""
+        store = object.__new__(cls)
+        store.events_path = Path(events_path)
+        store.actions_path = Path(actions_path) if actions_path else store.events_path.parent / "review_actions.json"
+        store.events = {}
+        store.actions = []
+        for item in event_dicts:
+            event = Event.model_validate(item)
+            store.events[event.event_id] = event
+        # Write events.json so reviews can be persisted
+        store._save_events()
+        store._load_actions()
+        return store
 
     def _load_events(self) -> None:
         if self.events_path.exists():

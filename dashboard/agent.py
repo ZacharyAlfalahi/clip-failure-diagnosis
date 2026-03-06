@@ -148,7 +148,11 @@ def run_duplication_check(
     avg_sim = sum(similarities) / len(similarities)
     num_above = sum(1 for s in similarities if s >= DUPLICATE_THRESHOLD)
 
-    if cluster_id is not None:
+    if num_above > 0 or cluster_id is not None:
+        # Auto-generate a cluster label from the closest neighbour if none given
+        if cluster_id is None and num_above > 0:
+            best = max(neighbours, key=lambda n: n["similarity_score"])
+            cluster_id = f"dup_{best.get('event_id', 'unknown')}"
         return {
             "status": "near_duplicate",
             "cluster_id": cluster_id,

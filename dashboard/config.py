@@ -126,18 +126,18 @@ QUALITY_MIN_HEIGHT = 200
 QUALITY_MIN_COVERAGE = 0.01
 QUALITY_MAX_COVERAGE = 0.95
 
-DUPLICATE_THRESHOLD = 0.95
-RARE_THRESHOLD = 0.4
+DUPLICATE_THRESHOLD = 0.96
+RARE_THRESHOLD = 0.35
 
-TAG_CONFIDENCE_HIGH = 0.85
-TAG_CONFIDENCE_LOW = 0.4
-TAG_AGREEMENT_HIGH = 0.6
-TAG_AGREEMENT_LOW = 0.2
+TAG_CONFIDENCE_HIGH = 0.55
+TAG_CONFIDENCE_LOW = 0.25
+TAG_AGREEMENT_HIGH = 0.4
+TAG_AGREEMENT_LOW = 0.1
 
 
 def coco_image_url(coco_image_id: int) -> str:
-    """Construct a COCO val2017 image URL from an image ID."""
-    return f"http://images.cocodataset.org/val2017/{coco_image_id:012d}.jpg"
+    """ Construct a COCO train2017 image URL from an image ID."""
+    return f"http://images.cocodataset.org/train2017/{coco_image_id:012d}.jpg"
 
 
 def inject_custom_css():
@@ -531,8 +531,10 @@ def inject_custom_css():
             background: rgba(0, 0, 0, 0.18);
         }}
 
-        /* ---- Sidebar toggle: hide broken Material Icon ligature ---- */
-        [data-testid="collapsedControl"] {{
+        /* ---- Sidebar toggle: hide broken Material Icon ligatures ---- */
+        [data-testid="collapsedControl"],
+        [data-testid="stSidebarCollapseButton"] button,
+        button[kind="header"] {{
             color: transparent !important;
             font-size: 0 !important;
             width: 24px !important;
@@ -544,10 +546,21 @@ def inject_custom_css():
             border: 1px solid {Colors.border_rest()} !important;
             border-radius: 6px !important;
         }}
-        [data-testid="collapsedControl"]::after {{
-            content: "\u203A";
+        [data-testid="collapsedControl"]::after,
+        [data-testid="stSidebarCollapseButton"] button::after {{
+            content: "\u2039";
             color: {Colors.text_tertiary()};
             font-size: 16px;
+        }}
+        [data-testid="collapsedControl"]::after {{
+            content: "\u203A";
+        }}
+
+        /* Hide all Material Symbols ligature text in Streamlit controls */
+        .material-symbols-rounded,
+        span[data-testid="stIconMaterial"] {{
+            font-size: 0 !important;
+            color: transparent !important;
         }}
 
         /* ---- Grid Cards ---- */

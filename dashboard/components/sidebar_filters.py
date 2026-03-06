@@ -49,7 +49,7 @@ def render_sidebar_filters(store) -> list:
         st.markdown("### Sort")
         sort_by = st.radio(
             "Sort by",
-            ["Confidence (low first)", "Confidence (high first)", "Similarity"],
+            ["Confidence (high first)", "Confidence (low first)", "Similarity"],
             key="filter_sort",
         )
 

@@ -1,5 +1,6 @@
-# Config for coco downloader 
-SAMPLE_SIZE = 1000 # TODO: Change sample size to download more images (set to 10 for testing)
+# Config for coco downloader
+SAMPLE_SIZE = 1000  # images downloaded/indexed for retrieval
+QUERY_SIZE = 100    # images actually processed through pipeline
 MODEL_NAME = "clip-ViT-B-32"
 
 # Config for clip embeddings and faiss indexing
