@@ -93,15 +93,12 @@ def render_evidence_panel(event: Event, store):
         if n_event:
             img_url = n_event.image_path if n_event.image_path.startswith("http") else coco_image_url(n_event.coco_image_id)
 
-        # n_tags = n_event.tags if n_event and n_event.tags else n_event.tag_proposal.proposed_tags if n_event else []
-
         cards_html += _evidence_card_html(
             event_id=neighbour.event_id,
             sim_score=neighbour.similarity_score,
             obj_count=n_features.object_count,
             cat_count=len(n_features.unique_categories),
             density=n_features.scene_density,
-            # tags=n_tags,
             img_url=img_url,
         )
 
