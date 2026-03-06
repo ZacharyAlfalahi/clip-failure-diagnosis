@@ -10,6 +10,7 @@ import json
 import pickle
 import re
 from pathlib import Path
+from PIL import Image
 
 from dashboard.agent import run_agent_pipeline
 
@@ -96,6 +97,13 @@ def build_quality_metrics(image_path: str, features: dict, metadata: dict) -> di
             width = img_meta.get("width", 0)
             height = img_meta.get("height", 0)
             break
+    
+    if width == 0 or height == 0:
+        try:
+            img = Image.open(image_path)
+            width, height = img.size
+        except Exception:
+            pass
 
     # detection_coverage: total bbox area relative to image area
     oc = features.get("object_count", 0)

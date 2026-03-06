@@ -34,6 +34,8 @@ class EventSummary:
     detection_count: int
     width: int
     height: int
+    avg_object_area: float = 0.0  
+    scene_density: float = 0.0
 
     @classmethod
     def from_image_data(cls, image_id, data):
@@ -41,6 +43,11 @@ class EventSummary:
         detections = data.get("detections", [])
         labels = [d["label"] for d in detections]
         metadata = data.get("metadata", {})
+
+        areas = [d["bounding_box"][2] * d["bounding_box"][3] for d in detections if "bounding_box" in d]
+        avg_object_area = round(sum(areas) / len(areas), 4) if areas else 0.0
+        scene_density = round(len(detections) * avg_object_area, 4)
+
         return cls(
             image_id=image_id,
             image_path=data.get("image_path", ""),
@@ -49,6 +56,8 @@ class EventSummary:
             detection_count=len(detections),
             width=metadata.get("width", 0),
             height=metadata.get("height", 0),
+            avg_object_area=avg_object_area,
+            scene_density=scene_density,
         )
 
     def to_prompt_block(self):
