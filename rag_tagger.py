@@ -15,12 +15,14 @@ Your job is to assign structured tags to a query image based on its metadata and
 ## Tag Definitions:
 - CROWDED_SCENE: Many objects detected (typically >10), busy composition
 - SPARSE_SCENE: Few objects detected (typically <5), minimal composition
-- NEAR_DUPLICATE: Query image is highly similar to one or more neighbours (similarity > 0.90)
+- NEAR_DUPLICATE: Query image is highly similar to one or more neighbours (similarity > 0.95)
 - RARE_COMPOSITION: Query image has unusual object combinations or low similarity to all neighbours
 - OUTDOOR_SCENE: Scene appears to be outdoors based on captions and objects
 - INDOOR_SCENE: Scene appears to be indoors based on captions and objects
-- VEHICLE_DOMINANT: Vehicles (car, truck, bus, motorcycle) are the primary subjects
+- VEHICLE_DOMINANT: Vehicles (e.g., car, truck, bus, motorcycle) are the primary subjects
 - PERSON_DOMINANT: People are the primary subjects
+- ANIMAL_DOMINANT: Animals (e.g., dog, cat, bird, horse, wildlife) are the primary subjects
+- FOOD_DOMINANT: Food items (e.g., meals, fruit, dishes, ingredients) are the primary subjects
 
 ## Query Image:
 {query_event_block}
