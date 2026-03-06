@@ -15,6 +15,8 @@ class AllowedTag(str, Enum):
     INDOOR_SCENE = "INDOOR_SCENE"
     VEHICLE_DOMINANT = "VEHICLE_DOMINANT"
     PERSON_DOMINANT = "PERSON_DOMINANT"
+    ANIMAL_DOMINANT = "ANIMAL_DOMINANT"
+    FOOD_DOMINANT = "FOOD_DOMINANT"
 
     @classmethod
     def values(cls):

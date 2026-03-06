@@ -1,3 +1,49 @@
+# How To Run Everything
+
+## Setup
+
+1. Download requirements
+
+```bash
+cd swegp
+pip install -r requirements.txt
+pip install -r dashboard/requirements.txt
+```
+
+2. Download and install Ollama from the official website (https://ollama.com/download) or using terminal:
+
+Linux/MacOS:
+```bash
+curl -fsSL https://ollama.com/install.sh | sh
+```
+
+Windows:
+```bash
+irm https://ollama.com/install.ps1 | iex
+```
+
+Once installed, add Ollama path to project path if working in a venv.
+
+3. Download llama3.2
+
+```bash
+ollama pull llama3.2
+```
+
+## Running the pipeline and dashboard
+
+Run from the project root directory (swegp):
+
+```bash
+python coco_downloader.py
+python faiss_clip_indexer.py
+python coco_downloader_test.py
+python pipeline.py
+python pipeline_to_dashboard.py batch_results.json -o events.json
+streamlit run dashboard/app.py             # launches on localhost:8501
+```
+
+
 # Agent-Orchestrated RAG Annotation for Vision Datasets
 
 Retrieval-augmented tagging system for COCO vision dataset images. Retrieves similar historical images via CLIP embeddings + FAISS, then uses an LLM to propose schema-constrained tags with evidence.

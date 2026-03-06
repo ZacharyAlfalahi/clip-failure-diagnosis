@@ -39,8 +39,7 @@ st.markdown(inject_custom_css(), unsafe_allow_html=True)
 
 # Paths
 DASHBOARD_DIR = Path(__file__).parent
-EVENTS_PATH = DASHBOARD_DIR / "mock_data" / "events.json"
-
+EVENTS_PATH = Path(__file__).resolve().parents[1] / "events.json"
 
 @st.cache_resource
 def load_store():
