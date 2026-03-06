@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from dashboard.config import ANNOTATION_STATES, CONTROLLED_VOCABULARY
+from dashboard.config import ANNOTATION_STATES, CONTROLLED_VOCABULARY, REVIEW_ACTIONS
 
 
 def render_sidebar_filters(store) -> list:
@@ -34,6 +34,10 @@ def render_sidebar_filters(store) -> list:
         state_opts = ["all"] + ANNOTATION_STATES
         annotation_state = st.selectbox("Review State", state_opts, key="filter_state")
 
+        # Reviewer action
+        action_opts = ["all", "unreviewed"] + REVIEW_ACTIONS
+        reviewer_action = st.selectbox("Reviewer Action", action_opts, key="filter_reviewer_action")
+
         # Min neighbours
         min_neighbours = st.number_input(
             "Min. Similar Neighbours",
@@ -56,6 +60,7 @@ def render_sidebar_filters(store) -> list:
         "tags": selected_tags,
         "annotation_state": annotation_state,
         "min_neighbours": min_neighbours if min_neighbours > 0 else None,
+        "reviewer_action": reviewer_action,
     }
 
     events = store.get_filtered_events(filters)

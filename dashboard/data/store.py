@@ -123,6 +123,12 @@ class EventStore:
         if filters.get("annotation_state") and filters["annotation_state"] != "all":
             events = [e for e in events if e.annotation_state == filters["annotation_state"]]
 
+        if filters.get("reviewer_action") and filters["reviewer_action"] != "all":
+            if filters["reviewer_action"] == "unreviewed":
+                events = [e for e in events if e.provenance.action is None]
+            else:
+                events = [e for e in events if e.provenance.action == filters["reviewer_action"]]
+
         if filters.get("search"):
             q = filters["search"].lower()
             events = [e for e in events

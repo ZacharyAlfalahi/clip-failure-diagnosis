@@ -2282,7 +2282,7 @@
         "car"
       ]
     },
-    "annotation_state": "near_duplicate",
+    "annotation_state": "discarded",
     "tags": [],
     "tag_proposal": {
       "proposed_tags": [
@@ -2331,11 +2331,16 @@
     ],
     "provenance": {
       "created_at": "2026-02-14T09:54:00",
-      "reviewed_by": null,
-      "reviewed_at": null,
-      "action": null,
-      "original_tags": null,
-      "notes": null
+      "reviewed_by": "Zach",
+      "reviewed_at": "2026-03-05T12:34:26.016048",
+      "action": "discarded",
+      "original_tags": [
+        "SMALL_OBJECTS_DOMINANT",
+        "MIXED_SCALE",
+        "LOW_DENSITY",
+        "MULTI_CATEGORY"
+      ],
+      "notes": "Discarded by reviewer."
     },
     "agent_decision": {
       "decision": "send_to_review",
@@ -2379,7 +2384,7 @@
         "book"
       ]
     },
-    "annotation_state": "reviewed",
+    "annotation_state": "discarded",
     "tags": [],
     "tag_proposal": {
       "proposed_tags": [
@@ -2429,14 +2434,14 @@
     ],
     "provenance": {
       "created_at": "2026-02-13T18:37:00",
-      "reviewed_by": "Omar",
-      "reviewed_at": "2026-03-04T15:19:35.531891",
+      "reviewed_by": "Zach",
+      "reviewed_at": "2026-03-04T19:09:48.475603",
       "action": "discarded",
       "original_tags": [
         "LOW_DENSITY",
         "SPARSE_SCENE"
       ],
-      "notes": "Rejected by reviewer."
+      "notes": null
     },
     "agent_decision": {
       "decision": "send_to_review",
