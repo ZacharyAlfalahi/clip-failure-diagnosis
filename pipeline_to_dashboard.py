@@ -21,7 +21,7 @@ NEAR_DUPLICATE_THRESHOLD = 0.95
 
 # Confidence by route
 CONFIDENCE_BY_ROUTE = {
-    "history":        0.9,
+    "history":        0.85,
     "llm":            0.7,
     "low_similarity": 0.0,
 }
@@ -347,7 +347,8 @@ def main():
     parser.add_argument("input", help="Path to batch_results.json")
     parser.add_argument(
         "-o", "--output",
-        default="dashboard/mock_data/events.json",
+        # default="dashboard/mock_data/events.json",      # for mock data only
+        default="events.json",
         help="Output path for events.json",
     )
     parser.add_argument(
