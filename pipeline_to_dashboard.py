@@ -252,8 +252,8 @@ def main():
     parser.add_argument("input", help="Path to batch_results.json")
     parser.add_argument(
         "-o", "--output",
-        default="dashboard/mock_data/events.json",
-        help="Output path for events.json (default: dashboard/mock_data/events.json)",
+        default="events.json",
+        help="Output path for events.json",
     )
     parser.add_argument(
         "--metadata",

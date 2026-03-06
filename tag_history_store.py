@@ -92,7 +92,7 @@ def lookup_history(
     best_idx = int(indices[0][0])
 
     matched_path = meta[best_idx]["image_path"] if best_idx >= 0 else "n/a"
-    print(f"[TagHistory] Best match: cos_sim={cos_sim:.4f} (threshold={threshold}) — '{matched_path}'")
+    print(f"[TagHistory] Best history match: cos_sim={cos_sim:.4f} (threshold={threshold}) — '{matched_path}'")
 
     if cos_sim < threshold:
         return None
