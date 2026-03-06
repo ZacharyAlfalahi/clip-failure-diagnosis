@@ -38,11 +38,18 @@ from dashboard.evaluation.report import (
 st.markdown(inject_custom_css(), unsafe_allow_html=True)
 
 # Paths
-DASHBOARD_DIR = Path(__file__).parent
-EVENTS_PATH = Path(__file__).resolve().parents[1] / "events.json"
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+BATCH_RESULTS_PATH = PROJECT_ROOT / "batch_results.json"
+EVENTS_PATH = PROJECT_ROOT / "events.json"
 
 @st.cache_resource
 def load_store():
+    if BATCH_RESULTS_PATH.exists():
+        from pipeline_to_dashboard import convert, load_metadata
+        batch = json.loads(BATCH_RESULTS_PATH.read_text())
+        metadata = load_metadata(str(PROJECT_ROOT / "image_metadata.pkl"))
+        events = convert(batch, metadata)
+        return EventStore.from_event_dicts(events, EVENTS_PATH)
     return EventStore(EVENTS_PATH)
 
 

@@ -1,7 +1,8 @@
 import fiftyone.zoo as foz
 import os
 import json
-import pickle 
+import pickle
+import shutil
 
 import config
 
@@ -96,9 +97,24 @@ def extract_data():
 # Execute the function
 image_data, dataset = extract_data()
 
-with open("image_metadata.pkl", "wb") as f:  
+with open("image_metadata.pkl", "wb") as f:
     pickle.dump(image_data, f)
-# # Example: Access data for a specific image
-# for image_id, data in list(image_data.items())[:2]:  # Show first 2 images
-#     print(image_id)
-#     print(data)
+
+# Copy images into local images/ folder so pipeline.py can find them
+images_dir = "images"
+os.makedirs(images_dir, exist_ok=True)
+copied = 0
+for sample_id, data in image_data.items():
+    src = data["image_path"]
+    dst = os.path.join(images_dir, os.path.basename(src))
+    if os.path.exists(src) and not os.path.exists(dst):
+        shutil.copy2(src, dst)
+        copied += 1
+    # Update stored path to local relative path
+    data["image_path"] = os.path.join(images_dir, os.path.basename(src))
+
+# Re-save metadata with updated local paths
+with open("image_metadata.pkl", "wb") as f:
+    pickle.dump(image_data, f)
+
+print(f"Copied {copied} images to {images_dir}/")

@@ -60,28 +60,35 @@ def _make_event_id(index: int) -> str:
     return f"evt_{index:04d}"
 
 
-def _neighbour_features(img_data: dict) -> dict:
-    """Extract a compact feature dict from a raw metadata entry."""
+def _compute_features(img_data: dict) -> dict:
+    """ Compute features from raw metadata (detections list + metadata)."""
+    detections = img_data.get("detections", [])
+    object_count = len(detections)
+    labels = [d.get("label", "") for d in detections]
+    unique_cats = list(set(labels))
+
+    areas = []
+    for d in detections:
+        bbox = d.get("bounding_box", [0, 0, 0, 0])
+        if len(bbox) == 4:
+            areas.append(bbox[2] * bbox[3])
+    avg_area = sum(areas) / len(areas) if areas else 0.0
+
     return {
-        "object_count":       img_data.get("detection_count", 0),
-        "avg_object_area":    img_data.get("avg_object_area", None),
-        "scene_density":      img_data.get("scene_density", None),
-        "unique_categories":  img_data.get("unique_categories", []),
+        "object_count":      object_count,
+        "avg_object_area":   round(avg_area, 4),
+        "scene_density":     round(object_count * avg_area, 4),
+        "unique_categories": unique_cats,
     }
 
 
 def _build_query_event(
     query_image_path: str,
-    retrieved_items: list,
-    data_dict: dict,
+    img_data: dict | None,
 ) -> EventSummary:
-    """Return an EventSummary for the query image."""
-    all_items = list(data_dict.values())
-
-    for img_data in retrieved_items:
-        if img_data.get("image_path") == query_image_path:
-            image_id = all_items.index(img_data) if img_data in all_items else -1
-            return EventSummary.from_image_data(image_id, img_data)
+    """ Return an EventSummary for the query image from its own metadata."""
+    if img_data:
+        return EventSummary.from_image_data(-1, img_data)
 
     # External image not in the dataset — build a minimal EventSummary
     try:
@@ -141,6 +148,7 @@ def _build_record(
     neighbours: list[NeighbourInfo],
     result: TaggingResult | None,
     route: str,
+    data_dict: dict | None = None,
 ) -> dict:
     """
     Construct a single output record in the canonical JSON format.
@@ -149,28 +157,22 @@ def _build_record(
     `agent_decision` is intentionally omitted — populated by a separate pipeline.
     """
     # --- features from the query image's own metadata (if available) -------
-    features = {
-        "object_count":      img_data.get("detection_count", 0),
-        "avg_object_area":   img_data.get("avg_object_area", None),
-        "scene_density":     img_data.get("scene_density", None),
-        "unique_categories": img_data.get("unique_categories", []),
-    }
+    features = _compute_features(img_data)
 
     # --- neighbour summaries -----------------------------------------------
-    retrieved_neighbours = [
-        {
-            "event_id":        _make_event_id(n.event.image_id) if n.event.image_id >= 0 else None,
+    all_items = list((data_dict or {}).values())
+    retrieved_neighbours = []
+    for n in neighbours:
+        # Look up full metadata for the neighbour to get bounding boxes
+        n_img_data = {}
+        if n.event.image_id >= 0 and n.event.image_id < len(all_items):
+            n_img_data = all_items[n.event.image_id]
+        retrieved_neighbours.append({
+            "event_id":         _make_event_id(n.event.image_id) if n.event.image_id >= 0 else None,
             "similarity_score": round(float(n.similarity_score), 4),
-            "features":        _neighbour_features(
-                                   # pull full metadata for the neighbour if possible
-                                   {"detection_count": getattr(n.event, "detection_count", 0),
-                                    "avg_object_area": getattr(n.event, "avg_object_area", None),
-                                    "scene_density":   getattr(n.event, "scene_density", None),
-                                    "unique_categories": getattr(n.event, "unique_categories", [])}
-                               ),
-        }
-        for n in neighbours
-    ]
+            "features":         _compute_features(n_img_data),
+            "coco_image_id":    n_img_data.get("coco_image_id"),
+        })
 
     # --- tag proposal (only populated when LLM or history ran) -------------
     if result is not None and result.tags:
@@ -246,6 +248,7 @@ def tag_single_image(
     data_dict: dict,
     history_index,
     history_meta: list,
+    img_data: dict | None = None,
 ) -> tuple[TaggingResult | None, str, list[NeighbourInfo]]:
     """
     Tag one image.
@@ -258,8 +261,8 @@ def tag_single_image(
     # 1. Embed (image-only)
     emb = embed_image(image_path, model)
 
-    # 2. History check — unchanged
-    history_match = lookup_history(emb, history_index, history_meta)
+    # 2. History check — skip self-matches
+    history_match = lookup_history(emb, history_index, history_meta, query_image_path=image_path)
     if history_match is not None:
         cos_sim = history_match["cos_sim"]
         result = TaggingResult(
@@ -287,16 +290,16 @@ def tag_single_image(
     item_to_id = {id(v): k for k, v in enumerate(all_items)}
 
     neighbours = []
-    for img_data, score in zip(retrieved_items, distances):
-        image_id = item_to_id.get(id(img_data), -1)
-        event    = EventSummary.from_image_data(image_id, img_data)
+    for n_data, score in zip(retrieved_items, distances):
+        image_id = item_to_id.get(id(n_data), -1)
+        event    = EventSummary.from_image_data(image_id, n_data)
         neighbours.append(NeighbourInfo(event=event, similarity_score=float(score)))
 
     top_score = neighbours[0].similarity_score
 
     # 4. High-similarity → LLM tagging
     if top_score >= config.THRESHOLD:
-        query_event = _build_query_event(image_path, retrieved_items, data_dict)
+        query_event = _build_query_event(image_path, img_data)
         result = _tag_with_llm(query_event, neighbours)
         return result, "llm", neighbours
 
@@ -310,9 +313,11 @@ def tag_single_image(
 
 def run_batch() -> dict:
     images = discover_images(IMAGE_FOLDER, IMAGE_EXTENSIONS)
+    query_size = getattr(config, "QUERY_SIZE", len(images))
+    images = images[:query_size]
     total  = len(images)
 
-    print(f"\n[Batch] Found {total} image(s) in '{IMAGE_FOLDER}'")
+    print(f"\n[Batch] Found {total} image(s) to process (QUERY_SIZE={query_size})")
     print(f"[Batch] History threshold  : {config.TAG_HISTORY_THRESHOLD}")
     print(f"[Batch] Neighbour threshold: {config.THRESHOLD}")
     print(f"[Batch] Output             : {BATCH_OUTPUT_PATH}\n")
@@ -337,6 +342,9 @@ def run_batch() -> dict:
 
     all_items = list(data_dict.values())
 
+    # Pre-index metadata by image path for O(1) lookups
+    path_to_meta = {v.get("image_path", ""): v for v in all_items}
+
     # Counters
     succeeded = failed = history_hits = llm_hits = low_sim_hits = 0
     results   = []
@@ -347,14 +355,12 @@ def run_batch() -> dict:
         print(f"\n[{i}/{total}] {path_str}  ({event_id})")
 
         # Best-effort: find this image's own metadata entry
-        img_data = next(
-            (v for v in all_items if v.get("image_path") == path_str),
-            {}
-        )
+        img_data = path_to_meta.get(path_str, {})
 
         try:
             result, route, neighbours = tag_single_image(
-                path_str, model, faiss_index, data_dict, history_index, history_meta
+                path_str, model, faiss_index, data_dict, history_index, history_meta,
+                img_data=img_data,
             )
 
             # Update history in memory for successfully tagged images
@@ -385,6 +391,7 @@ def run_batch() -> dict:
                 neighbours=neighbours,
                 result=result,
                 route=route,
+                data_dict=data_dict,
             )
             results.append(record)
             succeeded += 1

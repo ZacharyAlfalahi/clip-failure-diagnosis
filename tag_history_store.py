@@ -74,12 +74,14 @@ def lookup_history(
     index,
     meta: list,
     threshold: float | None = None,
+    query_image_path: str | None = None,
 ) -> dict | None:
     """
     Search the history index for the closest match to `emb`.
 
     Returns the metadata dict if cos_sim >= threshold, else None.
     `emb` must already be normalised (shape (1, dim)).
+    If `query_image_path` is provided, skip self-matches.
     """
     if index is None or index.ntotal == 0:
         return None
@@ -87,17 +89,31 @@ def lookup_history(
     if threshold is None:
         threshold = config.TAG_HISTORY_THRESHOLD
 
-    scores, indices = index.search(emb, k=1)
-    cos_sim = float(scores[0][0])
-    best_idx = int(indices[0][0])
+    # Retrieve extra candidates to skip self-matches
+    k = min(5, index.ntotal)
+    scores, indices = index.search(emb, k=k)
 
-    matched_path = meta[best_idx]["image_path"] if best_idx >= 0 else "n/a"
-    print(f"[TagHistory] Best match: cos_sim={cos_sim:.4f} (threshold={threshold}) — '{matched_path}'")
+    for i in range(k):
+        best_idx = int(indices[0][i])
+        cos_sim = float(scores[0][i])
 
-    if cos_sim < threshold:
-        return None
+        if best_idx < 0:
+            continue
 
-    return {**meta[best_idx], "cos_sim": cos_sim}
+        matched_path = meta[best_idx]["image_path"]
+
+        # Skip self-match
+        if query_image_path and os.path.basename(matched_path) == os.path.basename(query_image_path):
+            continue
+
+        print(f"[TagHistory] Best match: cos_sim={cos_sim:.4f} (threshold={threshold}) — '{matched_path}'")
+
+        if cos_sim < threshold:
+            return None
+
+        return {**meta[best_idx], "cos_sim": cos_sim}
+
+    return None
 
 
 # ---------------------------------------------------------------------------

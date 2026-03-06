@@ -55,28 +55,45 @@ def _clean_features(f: dict) -> dict:
     }
 
 
-def build_features(image_path: str, metadata: dict) -> dict:
+def _build_metadata_index(metadata: dict) -> dict[str, dict]:
+    """ Pre-index metadata by basename for O(1) lookups."""
+    import os
+    index: dict[str, dict] = {}
+    for _key, data in metadata.items():
+        path = data.get("image_path", "")
+        if path:
+            index[os.path.basename(path)] = data
+    return index
+
+
+def _lookup_metadata(image_path: str, meta_index: dict[str, dict]) -> dict | None:
+    """ Look up metadata entry by image path basename."""
+    import os
+    return meta_index.get(os.path.basename(image_path))
+
+
+def build_features(image_path: str, meta_index: dict) -> dict:
     """ Build features dict from metadata, falling back to zeros."""
-    for key, data in metadata.items():
-        if data.get("image_path", "") == image_path or str(key) in image_path:
-            detections = data.get("detections", [])
-            labels = [d.get("label", "") for d in detections]
-            unique_cats = list(set(labels))
-            object_count = len(detections)
+    data = _lookup_metadata(image_path, meta_index)
+    if data:
+        detections = data.get("detections", [])
+        labels = [d.get("label", "") for d in detections]
+        unique_cats = list(set(labels))
+        object_count = len(detections)
 
-            areas = []
-            for d in detections:
-                bbox = d.get("bounding_box", [0, 0, 0, 0])
-                if len(bbox) == 4:
-                    areas.append(bbox[2] * bbox[3])
-            avg_area = sum(areas) / max(len(areas), 1) if areas else 0.05
+        areas = []
+        for d in detections:
+            bbox = d.get("bounding_box", [0, 0, 0, 0])
+            if len(bbox) == 4:
+                areas.append(bbox[2] * bbox[3])
+        avg_area = sum(areas) / max(len(areas), 1) if areas else 0.05
 
-            return {
-                "object_count":      object_count,
-                "avg_object_area":   round(avg_area, 4),
-                "scene_density":     round(object_count * avg_area, 4),
-                "unique_categories": unique_cats,
-            }
+        return {
+            "object_count":      object_count,
+            "avg_object_area":   round(avg_area, 4),
+            "scene_density":     round(object_count * avg_area, 4),
+            "unique_categories": unique_cats,
+        }
 
     return {
         "object_count":      0,
@@ -86,16 +103,15 @@ def build_features(image_path: str, metadata: dict) -> dict:
     }
 
 
-def build_quality_metrics(image_path: str, features: dict, metadata: dict) -> dict:
+def build_quality_metrics(image_path: str, features: dict, meta_index: dict) -> dict:
     """ Extract real image quality metrics from metadata."""
     width, height = 0, 0
 
-    for key, data in metadata.items():
-        if data.get("image_path", "") == image_path or str(key) in image_path:
-            img_meta = data.get("metadata", {})
-            width = img_meta.get("width", 0)
-            height = img_meta.get("height", 0)
-            break
+    data = _lookup_metadata(image_path, meta_index)
+    if data:
+        img_meta = data.get("metadata", {})
+        width = img_meta.get("width", 0) or 0
+        height = img_meta.get("height", 0) or 0
 
     # detection_coverage: total bbox area relative to image area
     oc = features.get("object_count", 0)
@@ -117,6 +133,15 @@ def convert(batch: dict, metadata: dict) -> list[dict]:
     results = batch.get("results", [])
     events = []
 
+    # Pre-index metadata for O(1) lookups
+    meta_index = _build_metadata_index(metadata)
+
+    # Build event_id → coco_image_id map from metadata order
+    # (pipeline assigns evt_NNNN based on position in data_dict.values())
+    eid_to_coco = {}
+    for i, data in enumerate(metadata.values()):
+        eid_to_coco[f"evt_{i:04d}"] = data.get("coco_image_id")
+
     # Pre-build a map of event_id → proposed_tags for neighbour tag lookups
     tag_map = {}
     for r in results:
@@ -137,23 +162,27 @@ def convert(batch: dict, metadata: dict) -> list[dict]:
 
         coco_id = r.get("coco_image_id") or extract_coco_id(image_path)
         if coco_id and coco_id > 0:
-            display_path = f"http://images.cocodataset.org/val2017/{coco_id:012d}.jpg"
+            display_path = f"http://images.cocodataset.org/train2017/{coco_id:012d}.jpg"
         else:
             display_path = image_path
 
         # Clean features
-        raw_features = r.get("features") or build_features(image_path, metadata)
+        raw_features = r.get("features") or build_features(image_path, meta_index)
         features = _clean_features(raw_features)
 
         # Build quality metrics from real metadata
-        quality_metrics = build_quality_metrics(image_path, features, metadata)
+        quality_metrics = build_quality_metrics(image_path, features, meta_index)
 
-        # Clean neighbour features
+        # Clean neighbour features and clamp similarity to [0, 1]
         neighbours = []
         for n in neighbours_raw:
+            n_eid = n.get("event_id", "")
+            n_coco = n.get("coco_image_id") or eid_to_coco.get(n_eid)
             neighbours.append({
                 **n,
+                "similarity_score": min(float(n.get("similarity_score", 0)), 1.0),
                 "features": _clean_features(n.get("features") or {}),
+                "coco_image_id": n_coco,
             })
 
         # Proposed tags
@@ -198,7 +227,7 @@ def convert(batch: dict, metadata: dict) -> list[dict]:
                 "proposed_tags":      [],
                 "evidence_event_ids": [],
                 "evidence_summary":   "No similar neighbours found — manual annotation required.",
-                "confidence":         0.0,
+                "confidence":         result["llm_confidence"],
             }
 
         # Provenance — strip pipeline-internal fields

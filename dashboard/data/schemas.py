@@ -36,6 +36,13 @@ class RetrievedNeighbour(BaseModel):
     event_id: str
     similarity_score: float = Field(ge=0.0, le=1.0)
     features: Features
+    coco_image_id: Optional[int] = None
+
+    @field_validator("similarity_score", mode="before")
+    @classmethod
+    def clamp_similarity(cls, v: float) -> float:
+        """ FAISS cosine similarity can exceed 1.0 due to floating point."""
+        return min(float(v), 1.0)
 
 
 # ---- Pipeline stage models ----

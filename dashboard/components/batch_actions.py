@@ -27,14 +27,20 @@ def render_batch_actions(store) -> None:
     with col1:
         if st.button("Batch Approve", key="batch_approve"):
             store.batch_submit_review(list(selected), reviewer, "approved")
+            for eid in list(selected):
+                st.session_state.pop(f"select_{eid}", None)
             st.session_state.selected_events = set()
             st.rerun()
     with col2:
         if st.button("Batch Discard", key="batch_discard"):
             store.batch_submit_review(list(selected), reviewer, "discarded")
+            for eid in list(selected):
+                st.session_state.pop(f"select_{eid}", None)
             st.session_state.selected_events = set()
             st.rerun()
     with col3:
         if st.button("Clear Selection", key="batch_clear"):
+            for eid in list(selected):
+                st.session_state.pop(f"select_{eid}", None)
             st.session_state.selected_events = set()
             st.rerun()

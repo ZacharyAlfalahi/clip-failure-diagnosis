@@ -8,6 +8,7 @@ from dashboard.config import (
     AGENT_DECISION_STYLES,
     ANNOTATION_STATE_STYLES,
     Colors,
+    DUPLICATE_THRESHOLD,
     Typography,
     coco_image_url,
 )
@@ -60,6 +61,14 @@ def render_detail_page(store) -> None:
         f'<img src="{img_url}" style="width:100%;max-height:500px;object-fit:contain;display:block;"'
         f' onerror="this.parentElement.innerHTML=\'<div style=padding:40px;text-align:center;color:{Colors.text_tertiary()}>Image unavailable</div>\'">'
         f'</div>',
+        unsafe_allow_html=True,
+    )
+
+    # ---- Route indicator ----
+    route_raw = (event.provenance.notes or "").replace("route=", "").strip()
+    route_label = {"llm": "LLM", "history": "History", "low_similarity": "Low Similarity"}.get(route_raw, route_raw or "Unknown")
+    st.markdown(
+        f'<div style="font-size:12px;color:{Colors.text_tertiary()};margin:8px 0 16px;">Route: <strong>{route_label}</strong></div>',
         unsafe_allow_html=True,
     )
 
@@ -253,67 +262,93 @@ def _render_key_metrics(event) -> None:
 
 
 def _render_duplicate_cluster(event, store) -> None:
-    """ Render duplicate cluster with selectable images for keep/discard."""
-    _render_section_header("Duplicate Cluster")
-    cluster_id = event.agent_decision.duplication_check.cluster_id
-    if not cluster_id:
+    """ Render near-duplicate neighbours as a grid for human keep/discard decisions."""
+    _render_section_header("Near Duplicates")
+    dc = event.agent_decision.duplication_check
+    if dc.status != "near_duplicate":
         return
 
-    cluster_events = [
-        e for e in store.get_all_events()
-        if e.agent_decision.duplication_check.cluster_id == cluster_id
+    # Only show neighbours that are genuinely above the duplicate threshold
+    dup_neighbours = [
+        n for n in event.retrieved_neighbours
+        if n.similarity_score >= DUPLICATE_THRESHOLD
     ]
-
-    if len(cluster_events) <= 1:
+    if not dup_neighbours:
         return
 
-    # Initialize cluster selection state
-    cluster_key = f"cluster_keep_{cluster_id}"
+    # Build display items: current event + each similar neighbour
+    # Neighbours may or may not exist as events in the store
+    display_items = []
+    display_items.append({
+        "id": event.event_id,
+        "img_url": event.image_path if event.image_path.startswith("http") else coco_image_url(event.coco_image_id),
+        "label": event.event_id,
+        "sim": 1.0,
+        "is_current": True,
+        "is_store_event": True,
+    })
+    for n in dup_neighbours:
+        store_event = store.get_event(n.event_id)
+        if store_event:
+            img_url = store_event.image_path if store_event.image_path.startswith("http") else coco_image_url(store_event.coco_image_id)
+        elif n.coco_image_id:
+            img_url = coco_image_url(n.coco_image_id)
+        else:
+            img_url = ""
+        display_items.append({
+            "id": n.event_id,
+            "img_url": img_url,
+            "label": n.event_id,
+            "sim": n.similarity_score,
+            "is_current": False,
+            "is_store_event": store_event is not None,
+        })
+
+    cluster_key = f"cluster_keep_{event.event_id}"
     if cluster_key not in st.session_state:
         st.session_state[cluster_key] = set()
 
     st.markdown(
         f'<div style="font-size:12px;color:{Colors.text_tertiary()};margin-bottom:12px;">'
-        f'{cluster_id} &middot; {len(cluster_events)} images &middot; '
-        f'Select which images to keep</div>',
+        f'{len(display_items)} similar images (max sim: {dc.max_similarity:.2f}) &middot; '
+        f'Select which to keep</div>',
         unsafe_allow_html=True,
     )
 
-    cols = st.columns(len(cluster_events))
-    for col, ce in zip(cols, cluster_events):
+    cols = st.columns(min(len(display_items), 4))
+    for col, item in zip(cols, display_items):
         with col:
-            img_url = ce.image_path if ce.image_path.startswith("http") else coco_image_url(ce.coco_image_id)
-            is_current = ce.event_id == event.event_id
-            border_style = f"border:2px solid {Colors.ACCENT};" if is_current else f"border:1px solid {Colors.border_rest()};"
+            border_style = f"border:2px solid {Colors.ACCENT};" if item["is_current"] else f"border:1px solid {Colors.border_rest()};"
 
+            sim_text = f"sim: {item['sim']:.2f}" if not item["is_current"] else "current"
             st.markdown(
                 f'<div style="{border_style}border-radius:8px;overflow:hidden;margin-bottom:8px;">'
-                f'<img src="{img_url}" style="width:100%;aspect-ratio:4/3;object-fit:cover;display:block;" loading="lazy"'
+                f'<img src="{item["img_url"]}" style="width:100%;aspect-ratio:4/3;object-fit:cover;display:block;" loading="lazy"'
                 f' onerror="this.style.display=\'none\'">'
                 f'</div>'
                 f'<div style="text-align:center;">'
-                f'<span style="font-family:{Typography.MONO_FAMILY};font-size:11px;color:{Colors.text_tertiary()};">{ce.event_id}</span>'
-                f'<div style="font-size:10px;color:{Colors.text_tertiary()};margin-top:2px;">'
-                f'{ce.annotation_state}</div>'
+                f'<span style="font-family:{Typography.MONO_FAMILY};font-size:11px;color:{Colors.text_tertiary()};">{item["label"]}</span>'
+                f'<div style="font-size:10px;color:{Colors.text_tertiary()};margin-top:2px;">{sim_text}</div>'
                 f'</div>',
                 unsafe_allow_html=True,
             )
 
-            is_kept = ce.event_id in st.session_state[cluster_key]
-            kept = st.checkbox("Keep", value=is_kept, key=f"cluster_cb_{ce.event_id}")
-            if kept and ce.event_id not in st.session_state[cluster_key]:
-                st.session_state[cluster_key].add(ce.event_id)
-            elif not kept and ce.event_id in st.session_state[cluster_key]:
-                st.session_state[cluster_key].discard(ce.event_id)
+            is_kept = item["id"] in st.session_state[cluster_key]
+            kept = st.checkbox("Keep", value=is_kept, key=f"cluster_cb_{item['id']}")
+            if kept and item["id"] not in st.session_state[cluster_key]:
+                st.session_state[cluster_key].add(item["id"])
+            elif not kept and item["id"] in st.session_state[cluster_key]:
+                st.session_state[cluster_key].discard(item["id"])
 
-            if not is_current:
-                if st.button("View", key=f"cluster_view_{ce.event_id}", use_container_width=True):
-                    st.session_state.selected_event_id = ce.event_id
+            if not item["is_current"] and item["is_store_event"]:
+                if st.button("View", key=f"cluster_view_{item['id']}", use_container_width=True):
+                    st.session_state.selected_event_id = item["id"]
                     st.rerun()
 
-    # Action buttons for cluster resolution
+    # Resolution actions (only for events that exist in the store)
     kept_ids = st.session_state[cluster_key]
-    discard_ids = [ce.event_id for ce in cluster_events if ce.event_id not in kept_ids]
+    all_ids = [item["id"] for item in display_items]
+    discard_ids = [eid for eid in all_ids if eid not in kept_ids]
     reviewer = st.session_state.get("reviewer_name", "Omar")
 
     if kept_ids:
@@ -323,15 +358,15 @@ def _render_duplicate_cluster(event, store) -> None:
             unsafe_allow_html=True,
         )
 
-        if st.button("Apply cluster resolution", key=f"resolve_{cluster_id}", type="primary"):
+        if st.button("Apply cluster resolution", key=f"resolve_{event.event_id}", type="primary"):
             for eid in discard_ids:
                 e = store.get_event(eid)
                 if e and e.annotation_state not in ("reviewed", "discarded"):
-                    store.submit_review(eid, reviewer, "discarded", [], notes=f"Discarded as duplicate in {cluster_id}")
+                    store.submit_review(eid, reviewer, "discarded", [], notes=f"Discarded as near-duplicate of {event.event_id}")
             for eid in kept_ids:
                 e = store.get_event(eid)
                 if e and e.annotation_state not in ("reviewed", "discarded"):
-                    store.submit_review(eid, reviewer, "approved", list(e.tag_proposal.proposed_tags), notes=f"Kept from {cluster_id}")
+                    store.submit_review(eid, reviewer, "approved", list(e.tag_proposal.proposed_tags), notes=f"Kept from near-duplicate group")
             st.session_state[cluster_key] = set()
             st.rerun()
 
