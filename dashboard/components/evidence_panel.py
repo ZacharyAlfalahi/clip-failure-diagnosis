@@ -8,12 +8,10 @@ from dashboard.config import Colors, Typography, coco_image_url
 from dashboard.data.schemas import Event
 
 
-def _evidence_card_html(event_id: str, sim_score: float, obj_count: int, cat_count: int, density: float, tags: list[str], img_url: str) -> str:
+def _evidence_card_html(event_id: str, sim_score: float, obj_count: int, cat_count: int, density: float, img_url: str) -> str:
     """Build a single evidence card as a flat HTML string."""
     sim_pct = sim_score * 100
     sim_color = Colors.ACCENT if sim_score >= 0.85 else Colors.text_secondary() if sim_score >= 0.7 else Colors.text_tertiary()
-
-    tags_html = " ".join(f'<span class="tag-pill tag-pill-default">{t}</span>' for t in tags[:3])
 
     img_html = ""
     if img_url:
@@ -37,7 +35,6 @@ def _evidence_card_html(event_id: str, sim_score: float, obj_count: int, cat_cou
         f'{cat_count} categories <span style="opacity:0.4;margin:0 3px;">/</span> '
         f'{density:.2f} density'
         f'</div>'
-        f'<div style="display:flex;flex-wrap:wrap;gap:3px;">{tags_html}</div>'
         f'<div class="sim-bar"><div class="sim-fill" style="width:{sim_pct}%;background:{sim_color};"></div></div>'
         f'</div>'
         f'</div>'
@@ -69,15 +66,6 @@ def render_evidence_panel(event: Event, store):
     max_sim = max(similarities)
     min_sim = min(similarities)
 
-    event_tags = set(event.tag_proposal.proposed_tags)
-    all_neighbour_tags = set()
-    for neighbour in event.retrieved_neighbours:
-        n_event = store.get_event(neighbour.event_id)
-        if n_event:
-            n_tags = set(n_event.tags or n_event.tag_proposal.proposed_tags)
-            all_neighbour_tags.update(n_tags)
-    shared_count = len(event_tags & all_neighbour_tags)
-
     st.markdown(
         f'<div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px;">'
         f'<div style="font-size:12px;">'
@@ -91,11 +79,6 @@ def render_evidence_panel(event: Event, store):
         f'<div style="font-size:12px;">'
         f'<span style="color:{Colors.text_tertiary()};">Min: </span>'
         f'<span style="font-family:{Typography.MONO_FAMILY};color:{Colors.DANGER};">{min_sim:.0%}</span>'
-        f'</div>'
-        f'<div style="font-size:12px;">'
-        f'<span style="color:{Colors.text_tertiary()};">Shared tags: </span>'
-        f'<span style="font-family:{Typography.MONO_FAMILY};color:{Colors.text_primary()};">{shared_count}</span>'
-        f'</div>'
         f'</div>',
         unsafe_allow_html=True,
     )
@@ -110,15 +93,12 @@ def render_evidence_panel(event: Event, store):
         if n_event:
             img_url = n_event.image_path if n_event.image_path.startswith("http") else coco_image_url(n_event.coco_image_id)
 
-        n_tags = n_event.tags if n_event and n_event.tags else n_event.tag_proposal.proposed_tags if n_event else []
-
         cards_html += _evidence_card_html(
             event_id=neighbour.event_id,
             sim_score=neighbour.similarity_score,
             obj_count=n_features.object_count,
             cat_count=len(n_features.unique_categories),
             density=n_features.scene_density,
-            tags=n_tags,
             img_url=img_url,
         )
 

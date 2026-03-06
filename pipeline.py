@@ -373,16 +373,16 @@ def run_batch() -> dict:
                 )
 
             # Logging
+            top = neighbours[0].similarity_score if neighbours else 0.0
             if route == "history":
                 history_hits += 1
-                print(f"  [HISTORY     ] {result.tags}")
+                print(f"  [HISTORY] {result.tags}")
             elif route == "llm":
                 llm_hits += 1
-                print(f"  [LLM         ] {result.tags}")
+                print(f"  [LLM] top_score={top:.4f} {result.tags}")
             else:
                 low_sim_hits += 1
-                top = neighbours[0].similarity_score if neighbours else 0.0
-                print(f"  [LOW SIM     ] top_score={top:.4f} — stored neighbours only")
+                print(f"  [LOW SIM] top_score={top:.4f} — stored neighbours only")
 
             record = _build_record(
                 event_id=event_id,

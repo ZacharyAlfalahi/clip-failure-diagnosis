@@ -18,4 +18,4 @@ TAGS_OUTPUT_PATH = "tags.json"
 
 # Historical retrieval 
 TAG_HISTORY_PATH = "tag_history.pkl"   # where the store is persisted
-TAG_HISTORY_THRESHOLD = 0.85  
+TAG_HISTORY_THRESHOLD = 0.80  

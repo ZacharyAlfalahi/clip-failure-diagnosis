@@ -3,21 +3,19 @@ Download a small sample of COCO val2017 images using FiftyOne.
 Images are saved into the folder defined by IMAGE_FOLDER in config.py.
 
 Usage:
-    python download_coco_val_sample.py
-    python download_coco_val_sample.py --num-images 50
+    python coco_downloader_test.py
+    python coco_downloader_test.py --num-images 50
 """
 
 import argparse
 import shutil
 from pathlib import Path
 
-import fiftyone as fo
 import fiftyone.zoo as foz
 
 import config
 
-IMAGE_FOLDER = "images/"
-DEFAULT_NUM_IMAGES = 100
+DEFAULT_NUM_IMAGES = 10
 
 
 def download_coco_val_sample(num_images: int, dest_folder: str) -> None:
@@ -70,5 +68,5 @@ if __name__ == "__main__":
 
     download_coco_val_sample(
         num_images=args.num_images,
-        dest_folder=IMAGE_FOLDER,
+        dest_folder=config.QUERY_IMAGE_PATH,
     )
