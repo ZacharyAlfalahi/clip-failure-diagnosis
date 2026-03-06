@@ -21,7 +21,7 @@ NEAR_DUPLICATE_THRESHOLD = 0.95
 
 # Confidence by route
 CONFIDENCE_BY_ROUTE = {
-    "history":        0.85,
+    "history":        0.9,
     "llm":            0.7,
     "low_similarity": 0.0,
 }
