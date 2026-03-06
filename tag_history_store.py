@@ -106,7 +106,7 @@ def lookup_history(
         if query_image_path and os.path.basename(matched_path) == os.path.basename(query_image_path):
             continue
 
-        print(f"[TagHistory] Best match: cos_sim={cos_sim:.4f} (threshold={threshold}) — '{matched_path}'")
+        print(f"[TagHistory] Best history match: cos_sim={cos_sim:.4f} (threshold={threshold}) — '{matched_path}'")
 
         if cos_sim < threshold:
             return None
