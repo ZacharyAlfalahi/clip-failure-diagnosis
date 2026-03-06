@@ -39,7 +39,7 @@ python coco_downloader.py
 python faiss_clip_indexer.py
 python coco_downloader_test.py
 python pipeline.py
-python pipeline_to_dashboard.py batch_results.json -o events.json
+python pipeline_to_dashboard.py batch_results.json
 streamlit run dashboard/app.py             # launches on localhost:8501
 ```
 

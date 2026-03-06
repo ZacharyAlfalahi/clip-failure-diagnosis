@@ -56,7 +56,7 @@ if "selected_event_id" not in st.session_state:
 if "selected_events" not in st.session_state:
     st.session_state.selected_events = set()
 if "reviewer_name" not in st.session_state:
-    st.session_state.reviewer_name = "Omar"
+    st.session_state.reviewer_name = "Zach"
 
 
 # ---- Routing ----
