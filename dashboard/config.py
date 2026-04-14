@@ -75,16 +75,12 @@ class Spacing:
     SECTION_GAP = 40
 
 CONTROLLED_VOCABULARY = [
-    "CROWDED_SCENE",
-    "SPARSE_SCENE",
-    "NEAR_DUPLICATE",
-    "RARE_COMPOSITION",
-    "OUTDOOR_SCENE",
-    "INDOOR_SCENE",
-    "VEHICLE_DOMINANT",
-    "PERSON_DOMINANT",
-    "ANIMAL_DOMINANT",
-    "FOOD_DOMINANT",
+    "OUT_OF_DISTRIBUTION",
+    "BOUNDARY_FAILURE",
+    "FINE_GRAINED_CONFUSION",
+    "OCCLUSION_FAILURE",
+    "SCALE_FAILURE",
+    "MULTI_MODEL_DISAGREEMENT",
 ]
 
 ANNOTATION_STATES = [
@@ -96,6 +92,9 @@ ANNOTATION_STATES = [
     "discarded",
     "near_duplicate",
     "rare_case",
+    "auto_failure_tagged",
+    "novel_failure",
+    "failure_confirmed",
 ]
 
 REVIEW_ACTIONS = ["approved", "modified", "discarded"]
@@ -104,6 +103,8 @@ AGENT_DECISION_STYLES = {
     "auto_accept": (Colors.SUCCESS, Colors.SUCCESS_DIM, "Auto Accept"),
     "send_to_review": (Colors.WARNING, Colors.WARNING_DIM, "Send to Review"),
     "discard": (Colors.DANGER, Colors.DANGER_DIM, "Discard"),
+    "auto_failure_tag": (Colors.DANGER, Colors.DANGER_DIM, "Auto Failure Tag"),
+    "novel_failure_review": ("#7C3AED", "rgba(124,58,237,0.08)", "Novel Failure"),
 }
 
 ANNOTATION_STATE_STYLES = {
@@ -115,6 +116,9 @@ ANNOTATION_STATE_STYLES = {
     "discarded": (Colors.DANGER, Colors.DANGER_DIM, "Discarded"),
     "near_duplicate": ("#7C3AED", "rgba(124,58,237,0.08)", "Near Duplicate"),
     "rare_case": ("#0891B2", "rgba(8,145,178,0.08)", "Rare Case"),
+    "auto_failure_tagged": (Colors.DANGER, Colors.DANGER_DIM, "Auto Failure Tagged"),
+    "novel_failure": ("#7C3AED", "rgba(124,58,237,0.08)", "Novel Failure"),
+    "failure_confirmed": (Colors.ACCENT, Colors.ACCENT_DIM, "Failure Confirmed"),
 }
 
 DISCARDED_COLOR = Colors.DANGER
@@ -133,6 +137,19 @@ TAG_CONFIDENCE_HIGH = 0.55
 TAG_CONFIDENCE_LOW = 0.25
 TAG_AGREEMENT_HIGH = 0.4
 TAG_AGREEMENT_LOW = 0.1
+
+# ---- Agent confidence weights ----
+LLM_W_SIMILARITY = 0.6
+LLM_W_TAG_AGREEMENT = 0.4
+
+AGENT_W_LLM_CONFIDENCE = 0.55
+AGENT_W_QUALITY_SCORE = 0.20
+AGENT_W_EVIDENCE_STRENGTH = 0.25
+
+# Severity weights (must sum to 1.0)
+SEV_W_FREQUENCY = 0.3
+SEV_W_CONFIDENCE_GAP = 0.4
+SEV_W_IMPACT = 0.3
 
 
 def coco_image_url(coco_image_id: int) -> str:

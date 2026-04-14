@@ -1,27 +1,171 @@
-""" Data schemas for the RAG Tagging Module."""
+""" Data schemas for the Failure Auditing Pipeline."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
+from typing import Optional
 
 
-class AllowedTag(str, Enum):
-    """ Controlled vocabulary of dataset-level tags."""
-    
-    CROWDED_SCENE = "CROWDED_SCENE"
-    SPARSE_SCENE = "SPARSE_SCENE"
-    NEAR_DUPLICATE = "NEAR_DUPLICATE"
-    RARE_COMPOSITION = "RARE_COMPOSITION"
-    OUTDOOR_SCENE = "OUTDOOR_SCENE"
-    INDOOR_SCENE = "INDOOR_SCENE"
-    VEHICLE_DOMINANT = "VEHICLE_DOMINANT"
-    PERSON_DOMINANT = "PERSON_DOMINANT"
-    ANIMAL_DOMINANT = "ANIMAL_DOMINANT"
-    FOOD_DOMINANT = "FOOD_DOMINANT"
+# ---------------------------------------------------------------------------
+# Schema version — recorded on every diagnosis for audit traceability
+# ---------------------------------------------------------------------------
+SCHEMA_VERSION = "1.0"
+
+
+# ---------------------------------------------------------------------------
+# Failure mode taxonomy
+# ---------------------------------------------------------------------------
+
+class FailureModeTag(str, Enum):
+    """ Controlled vocabulary of failure mode tags.
+
+    Design principle: every tag must be diagnosable from model signal data
+    alone without subjective interpretation. Six tags, zero overlap.
+    """
+
+    OUT_OF_DISTRIBUTION = "OUT_OF_DISTRIBUTION"
+    BOUNDARY_FAILURE = "BOUNDARY_FAILURE"
+    FINE_GRAINED_CONFUSION = "FINE_GRAINED_CONFUSION"
+    OCCLUSION_FAILURE = "OCCLUSION_FAILURE"
+    SCALE_FAILURE = "SCALE_FAILURE"
+    MULTI_MODEL_DISAGREEMENT = "MULTI_MODEL_DISAGREEMENT"
 
     @classmethod
-    def values(cls):
+    def values(cls) -> list[str]:
         return [t.value for t in cls]
 
+
+# Backward compatibility alias
+AllowedTag = FailureModeTag
+
+
+# Tag metadata for prompt construction and dashboard display
+FAILURE_TAG_DEFINITIONS: dict[str, dict] = {
+    "OUT_OF_DISTRIBUTION": {
+        "class": "Distribution",
+        "models": ["CLIP", "SAM"],
+        "definition": (
+            "Image falls outside the training distribution; all models "
+            "show low confidence and high entropy. Subsumes spurious "
+            "correlation and context dependence cases."
+        ),
+    },
+    "BOUNDARY_FAILURE": {
+        "class": "Boundary",
+        "models": ["SAM"],
+        "definition": (
+            "Insufficient signal at object edges due to blur, low contrast, "
+            "transparency, or similar surface; SAM produces unstable or "
+            "fragmented masks."
+        ),
+    },
+    "FINE_GRAINED_CONFUSION": {
+        "class": "Semantic",
+        "models": ["CLIP"],
+        "definition": (
+            "Image contains visually similar subcategories; CLIP embedding "
+            "sits in a low-purity neighbourhood shared by multiple "
+            "fine-grained classes."
+        ),
+    },
+    "OCCLUSION_FAILURE": {
+        "class": "Structural",
+        "models": ["SAM"],
+        "definition": (
+            "Significant object occlusion causes mask fragmentation in SAM."
+        ),
+    },
+    "SCALE_FAILURE": {
+        "class": "Structural",
+        "models": ["CLIP", "SAM"],
+        "definition": (
+            "Model performance degrades on objects that are very small or "
+            "very large relative to the image; confidence drops with "
+            "extreme object scales."
+        ),
+    },
+    "MULTI_MODEL_DISAGREEMENT": {
+        "class": "Cross-model",
+        "models": ["CLIP", "SAM"],
+        "definition": (
+            "The cross-model disagreement matrix shows high conflict "
+            "between two or more models while individual model confidence "
+            "may remain moderate. Signal-driven: fires only when "
+            "disagreement scores exceed thresholds."
+        ),
+    },
+}
+
+
+# ---------------------------------------------------------------------------
+# Model confidence signals
+# ---------------------------------------------------------------------------
+
+@dataclass
+class ModelSignals:
+    """ Extracted confidence signals from CLIP, SAM, and GroundingDINO.
+
+    Tier 1 fields are always populated. Tier 2 fields (Optional) are only
+    computed for failure candidates to keep runtime under budget.
+    """
+
+    # Tier 1 — CLIP
+    clip_confidence: float = 0.0
+    clip_entropy: float = 0.0
+    clip_neighbourhood_purity: float = 0.0
+
+    # Tier 1 — SAM
+    sam_iou_score: float = 0.0
+    sam_stability_score: float = 0.0
+
+    # Tier 2 — CLIP (only for failure candidates)
+    clip_retrieval_instability: Optional[float] = None
+
+    # Tier 2 — SAM (only for failure candidates)
+    sam_prompt_sensitivity: Optional[float] = None
+    sam_fragmentation_index: Optional[float] = None
+
+    def to_dict(self) -> dict:
+        """ Convert to dict, omitting None Tier 2 fields."""
+        d = {}
+        for k, v in self.__dict__.items():
+            if v is not None:
+                d[k] = v
+        return d
+
+
+@dataclass
+class CrossModelDisagreement:
+    """ Structured disagreement matrix between CLIP and SAM."""
+
+    clip_sam_boundary_disagreement: float = 0.0
+    all_model_consensus: bool = False
+
+    def to_dict(self) -> dict:
+        return {
+            "clip_sam_boundary_disagreement": self.clip_sam_boundary_disagreement,
+            "all_model_consensus": self.all_model_consensus,
+        }
+
+
+@dataclass
+class SignalExtractionResult:
+    """ Complete output of model_runner signal extraction."""
+
+    signals: ModelSignals
+    disagreement: CrossModelDisagreement
+    is_failure_candidate: bool = False
+
+    def to_dict(self) -> dict:
+        return {
+            "signals": self.signals.to_dict(),
+            "disagreement": self.disagreement.to_dict(),
+            "is_failure_candidate": self.is_failure_candidate,
+        }
+
+
+# ---------------------------------------------------------------------------
+# Event summary (extended with optional model signals for prompt construction)
+# ---------------------------------------------------------------------------
 
 @dataclass
 class EventSummary:
@@ -34,9 +178,11 @@ class EventSummary:
     detection_count: int
     width: int
     height: int
+    model_signals: Optional[ModelSignals] = None
+    disagreement: Optional[CrossModelDisagreement] = None
 
     @classmethod
-    def from_image_data(cls, image_id, data):
+    def from_image_data(cls, image_id: int, data: dict) -> "EventSummary":
         """ Build from the image_data dict returned by retrieval.py."""
         detections = data.get("detections", [])
         labels = [d["label"] for d in detections]
@@ -51,17 +197,55 @@ class EventSummary:
             height=metadata.get("height", 0),
         )
 
-    def to_prompt_block(self):
-        """ Format as a single-line text block for inclusion in the LLM prompt."""
+    def to_prompt_block(self) -> str:
+        """ Format as a text block for inclusion in the LLM prompt.
+
+        Includes model signals and disagreement matrix when available.
+        """
         caps = "; ".join(self.captions[:3]) if self.captions else "none"
         objs = ", ".join(self.detected_objects[:15]) if self.detected_objects else "none"
-        return (
-            f"[ID={self.image_id}] "
-            f"Captions: {caps} | "
-            f"Objects ({self.detection_count}): {objs} | "
-            f"Size: {self.width}x{self.height}"
-        )
+        parts = [
+            f"[ID={self.image_id}]",
+            f"Captions: {caps}",
+            f"Objects ({self.detection_count}): {objs}",
+            f"Size: {self.width}x{self.height}",
+        ]
 
+        if self.model_signals is not None:
+            s = self.model_signals
+            parts.append(
+                f"CLIP: confidence={s.clip_confidence:.3f}, "
+                f"entropy={s.clip_entropy:.3f}, "
+                f"neighbourhood_purity={s.clip_neighbourhood_purity:.3f}"
+            )
+            parts.append(
+                f"SAM: iou={s.sam_iou_score:.3f}, "
+                f"stability={s.sam_stability_score:.3f}"
+            )
+            # Tier 2 signals (only if computed)
+            tier2 = []
+            if s.clip_retrieval_instability is not None:
+                tier2.append(f"retrieval_instability={s.clip_retrieval_instability:.3f}")
+            if s.sam_prompt_sensitivity is not None:
+                tier2.append(f"prompt_sensitivity={s.sam_prompt_sensitivity:.3f}")
+            if s.sam_fragmentation_index is not None:
+                tier2.append(f"fragmentation={s.sam_fragmentation_index:.3f}")
+            if tier2:
+                parts.append(f"Tier2: {', '.join(tier2)}")
+
+        if self.disagreement is not None:
+            d = self.disagreement
+            parts.append(
+                f"Disagreement: clip_sam={d.clip_sam_boundary_disagreement:.3f}, "
+                f"consensus={d.all_model_consensus}"
+            )
+
+        return " | ".join(parts)
+
+
+# ---------------------------------------------------------------------------
+# Retrieval neighbour
+# ---------------------------------------------------------------------------
 
 @dataclass
 class NeighbourInfo:
@@ -71,18 +255,33 @@ class NeighbourInfo:
     similarity_score: float
 
 
+# ---------------------------------------------------------------------------
+# Tagging / diagnosis result
+# ---------------------------------------------------------------------------
+
 @dataclass
 class TaggingResult:
-    """ Validated output of the RAG tagging pipeline."""
+    """ Validated output of the failure diagnosis pipeline.
+
+    Backward-compatible: contrastive_ids, schema_version, and severity
+    default to empty/zero so existing code that constructs TaggingResult
+    with only (tags, evidence_ids, summary) continues to work.
+    """
 
     tags: list[str]
     evidence_ids: list[int]
     summary: str
+    contrastive_ids: list[int] = field(default_factory=list)
+    schema_version: str = SCHEMA_VERSION
+    severity: float = 0.0
 
-    def to_dict(self):
+    def to_dict(self) -> dict:
         """ Convert to a plain dictionary for JSON serialisation."""
         return {
             "tags": self.tags,
             "evidence_ids": self.evidence_ids,
             "summary": self.summary,
+            "contrastive_ids": self.contrastive_ids,
+            "schema_version": self.schema_version,
+            "severity": self.severity,
         }

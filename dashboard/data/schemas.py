@@ -1,4 +1,4 @@
-""" Pydantic models for Event, TagProposal, ReviewAction."""
+""" Pydantic models for Event, TagProposal, ReviewAction, and failure auditing."""
 
 from __future__ import annotations
 
@@ -106,7 +106,10 @@ class AgentDecision(BaseModel):
     @field_validator("decision")
     @classmethod
     def valid_decision(cls, v: str) -> str:
-        allowed = {"auto_accept", "send_to_review", "discard"}
+        allowed = {
+            "auto_accept", "send_to_review", "discard",
+            "auto_failure_tag", "novel_failure_review",
+        }
         if v not in allowed:
             raise ValueError(f"Invalid decision: {v}. Must be one of {allowed}")
         return v
@@ -128,6 +131,53 @@ class Provenance(BaseModel):
         return v
 
 
+# ---------------------------------------------------------------------------
+# Failure auditing pydantic models
+# ---------------------------------------------------------------------------
+
+class ModelSignalsModel(BaseModel):
+    """ Model confidence signals from CLIP and SAM."""
+
+    # Tier 1
+    clip_confidence: float = 0.0
+    clip_entropy: float = 0.0
+    clip_neighbourhood_purity: float = 0.0
+    sam_iou_score: float = 0.0
+    sam_stability_score: float = 0.0
+
+    # Tier 2 (only for failure candidates)
+    clip_retrieval_instability: Optional[float] = None
+    sam_prompt_sensitivity: Optional[float] = None
+    sam_fragmentation_index: Optional[float] = None
+
+
+class CrossModelDisagreementModel(BaseModel):
+    """ Cross-model disagreement matrix."""
+
+    clip_sam_boundary_disagreement: float = 0.0
+    all_model_consensus: bool = False
+
+
+class FailureDiagnosis(BaseModel):
+    """ LLM failure diagnosis output."""
+
+    failure_tags: list[str] = Field(default_factory=list)
+    evidence_ids: list = Field(default_factory=list)
+    contrastive_ids: list = Field(default_factory=list)
+    causal_summary: str = ""
+    severity: float = Field(default=0.0, ge=0.0, le=1.0)
+    schema_version: str = "1.0"
+    route: str = ""
+
+    @field_validator("failure_tags")
+    @classmethod
+    def tags_in_vocabulary(cls, v: list[str]) -> list[str]:
+        invalid = [t for t in v if t not in CONTROLLED_VOCABULARY]
+        if invalid:
+            raise ValueError(f"Failure tags not in controlled vocabulary: {invalid}")
+        return v
+
+
 class Event(BaseModel):
     event_id: str
     image_path: str
@@ -140,12 +190,18 @@ class Event(BaseModel):
     provenance: Provenance = Field(default_factory=Provenance)
     agent_decision: AgentDecision = Field(default_factory=AgentDecision)
 
+    # Failure auditing fields (optional for backward compatibility)
+    model_signals: Optional[ModelSignalsModel] = None
+    cross_model_disagreement: Optional[CrossModelDisagreementModel] = None
+    failure_diagnosis: Optional[FailureDiagnosis] = None
+
     @field_validator("annotation_state")
     @classmethod
     def valid_state(cls, v: str) -> str:
         valid = {
             "pending", "auto_accepted", "human_review", "edge_case",
             "reviewed", "discarded", "near_duplicate", "rare_case",
+            "auto_failure_tagged", "novel_failure", "failure_confirmed",
         }
         if v not in valid:
             raise ValueError(f"Invalid annotation_state: {v}")

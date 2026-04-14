@@ -20,9 +20,8 @@ See `data/schemas.py` for Pydantic models: `Event`, `TagProposal`, `ReviewAction
 
 ### Controlled Vocabulary
 ```
-CROWDED_SCENE, SPARSE_SCENE, NEAR_DUPLICATE, RARE_COMPOSITION,
-HIGH_DENSITY, LOW_DENSITY, SINGLE_DOMINANT_OBJECT, MULTI_CATEGORY,
-UNIFORM_SCALE, MIXED_SCALE, OCCLUDED_OBJECTS, SMALL_OBJECTS_DOMINANT
+OUT_OF_DISTRIBUTION, BOUNDARY_FAILURE, FINE_GRAINED_CONFUSION,
+OCCLUSION_FAILURE, SCALE_FAILURE, MULTI_MODEL_DISAGREEMENT
 ```
 
 ## Evaluation Harness
@@ -43,7 +42,7 @@ UNIFORM_SCALE, MIXED_SCALE, OCCLUDED_OBJECTS, SMALL_OBJECTS_DOMINANT
 
 `generate_mock.py` creates 100 events with:
 - Randomised COCO-like annotation stats (object counts, bbox areas, categories)
-- Heuristic tag proposals (e.g., >10 objects → CROWDED_SCENE)
+- Heuristic tag proposals (e.g., small objects → SCALE_FAILURE)
 - Simulated retrieval neighbours (matched by similar object counts)
 - Routing: ~60% auto-accept, ~30% human-review, ~10% edge-case
 

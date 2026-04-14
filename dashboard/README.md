@@ -31,10 +31,8 @@ streamlit run dashboard/app.py                 # launches on localhost:8501
 The pipeline proposes tags from this fixed set:
 
 ```
-CROWDED_SCENE        SPARSE_SCENE          NEAR_DUPLICATE
-RARE_COMPOSITION     HIGH_DENSITY          LOW_DENSITY
-SINGLE_DOMINANT_OBJECT  MULTI_CATEGORY     UNIFORM_SCALE
-MIXED_SCALE          OCCLUDED_OBJECTS      SMALL_OBJECTS_DOMINANT
+OUT_OF_DISTRIBUTION        BOUNDARY_FAILURE          FINE_GRAINED_CONFUSION
+OCCLUSION_FAILURE          SCALE_FAILURE             MULTI_MODEL_DISAGREEMENT
 ```
 
 ## Mock Data

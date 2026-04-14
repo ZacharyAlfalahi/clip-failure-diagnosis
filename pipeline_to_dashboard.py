@@ -11,7 +11,7 @@ import pickle
 import re
 from pathlib import Path
 
-from dashboard.agent import run_agent_pipeline
+from dashboard.agent import run_agent_pipeline, run_failure_agent_pipeline
 
 
 # ---------------------------------------------------------------------------
@@ -216,6 +216,26 @@ def convert(batch: dict, metadata: dict) -> list[dict]:
             cluster_id=None,
         )
 
+        # If failure auditing fields present, use failure agent pipeline
+        failure_signals = r.get("model_signals")
+        failure_diagnosis_raw = r.get("failure_diagnosis")
+        if failure_signals:
+            failure_disagree = r.get("cross_model_disagreement", {})
+            failure_neighbours_raw = r.get("failure_neighbours", [])
+            contrastive_raw = r.get("contrastive_neighbours", [])
+            failure_result = run_failure_agent_pipeline(
+                signals=failure_signals,
+                disagreement=failure_disagree,
+                failure_neighbours=failure_neighbours_raw,
+                contrastive_neighbours=contrastive_raw,
+                diagnosis_result=failure_diagnosis_raw,
+            )
+            # Override decision and state from failure pipeline
+            result["decision"] = failure_result["decision"]
+            result["confidence"] = failure_result["confidence"]
+            result["reasoning"] = failure_result["reasoning"]
+            result["annotation_state"] = failure_result["annotation_state"]
+
         # tag_proposal is required by the schema
         if tag_proposal_raw is not None:
             tag_proposal = {
@@ -264,6 +284,10 @@ def convert(batch: dict, metadata: dict) -> list[dict]:
                 "duplication_check": result["duplication_check"],
                 "tag_trust": result["tag_trust"],
             },
+            # Failure auditing fields (optional)
+            "model_signals": r.get("model_signals"),
+            "cross_model_disagreement": r.get("cross_model_disagreement"),
+            "failure_diagnosis": r.get("failure_diagnosis"),
         }
         events.append(event)
 

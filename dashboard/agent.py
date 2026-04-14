@@ -9,28 +9,26 @@ Pipeline stages:
 from __future__ import annotations
 
 from dashboard.config import (
+    AGENT_W_EVIDENCE_STRENGTH,
+    AGENT_W_LLM_CONFIDENCE,
+    AGENT_W_QUALITY_SCORE,
     DUPLICATE_THRESHOLD,
+    LLM_W_SIMILARITY,
+    LLM_W_TAG_AGREEMENT,
     QUALITY_MAX_COVERAGE,
     QUALITY_MIN_COVERAGE,
     QUALITY_MIN_HEIGHT,
     QUALITY_MIN_WIDTH,
     RARE_THRESHOLD,
+    SEV_W_CONFIDENCE_GAP,
+    SEV_W_FREQUENCY,
+    SEV_W_IMPACT,
     TAG_AGREEMENT_HIGH,
     TAG_AGREEMENT_LOW,
     TAG_CONFIDENCE_HIGH,
     TAG_CONFIDENCE_LOW,
 )
-
-# ---- Weights for confidence computation ----
-# LLM confidence = weighted combination of retrieval similarity and tag agreement
-LLM_W_SIMILARITY = 0.6
-LLM_W_TAG_AGREEMENT = 0.4
-
-# Agent confidence = weighted combination of LLM confidence, quality score,
-# and evidence strength. Duplication status only affects routing, not confidence.
-AGENT_W_LLM_CONFIDENCE = 0.55
-AGENT_W_QUALITY_SCORE = 0.20
-AGENT_W_EVIDENCE_STRENGTH = 0.25
+import config as root_config
 
 
 # ---------------------------------------------------------------------------
@@ -354,4 +352,179 @@ def run_agent_pipeline(
         "tag_trust": tag_trust_result,
         "annotation_state": state,
         "llm_confidence": llm_confidence,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Failure auditing pipeline
+# ---------------------------------------------------------------------------
+
+def compute_failure_severity(
+    signals: dict,
+    failure_neighbour_count: int,
+    max_failure_pool_size: int = 100,
+) -> float:
+    """ Compute severity score for a failure candidate.
+
+    severity = failure_frequency × confidence_gap × impact_proxy
+    All components normalised to [0, 1].
+    """
+    # failure_frequency: how many similar failures already exist
+    frequency = min(failure_neighbour_count / max(max_failure_pool_size, 1), 1.0)
+
+    # confidence_gap: how far the weakest model is below the threshold
+    threshold = 0.50
+    clip_gap = max(0, threshold - signals.get("clip_confidence", 0.0)) / threshold
+    sam_gap = max(0, threshold - signals.get("sam_iou_score", 0.0)) / threshold
+    confidence_gap = max(clip_gap, sam_gap)
+
+    # impact_proxy: disagreement strength
+    disagree = signals.get("disagreement", {})
+    impact = disagree.get("clip_sam_boundary_disagreement", 0.0)
+
+    raw = (
+        SEV_W_FREQUENCY * frequency
+        + SEV_W_CONFIDENCE_GAP * confidence_gap
+        + SEV_W_IMPACT * impact
+    )
+    return round(max(0.0, min(1.0, raw)), 4)
+
+
+def run_failure_agent_pipeline(
+    signals: dict,
+    disagreement: dict,
+    failure_neighbours: list[dict],
+    contrastive_neighbours: list[dict],
+    diagnosis_result: dict | None = None,
+    known_failure_threshold: float = 0.85,
+    novelty_threshold: float = 0.35,
+    tag_confidence_high: float | None = None,
+    tag_confidence_low: float | None = None,
+) -> dict:
+    """ Run the 3-stage failure auditing pipeline.
+
+    Stages:
+      1. Known Failure Cluster — auto-tag if top neighbour > known_failure_threshold
+      2. RAG Failure Diagnosis — route by LLM confidence
+      3. Novel Failure Pool — no close neighbours → human review
+
+    Severity > 0.7 always escalates to human review.
+
+    Args:
+        signals: ModelSignals.to_dict() output.
+        disagreement: CrossModelDisagreement.to_dict() output.
+        failure_neighbours: From failure_history_store.lookup_similar_failures().
+        contrastive_neighbours: From failure_history_store.lookup_contrastive_successes().
+        diagnosis_result: TaggingResult.to_dict() from rag_tagger.diagnose_failure().
+        known_failure_threshold: FAISS sim for auto-tag in Stage 1.
+        novelty_threshold: Below this → novel failure pool.
+        tag_confidence_high: Override for TAG_CONFIDENCE_HIGH.
+        tag_confidence_low: Override for TAG_CONFIDENCE_LOW.
+    """
+    if tag_confidence_high is None:
+        tag_confidence_high = TAG_CONFIDENCE_HIGH
+    if tag_confidence_low is None:
+        tag_confidence_low = TAG_CONFIDENCE_LOW
+
+    combined_signals = {**signals, "disagreement": disagreement}
+    severity = compute_failure_severity(
+        combined_signals,
+        failure_neighbour_count=len(failure_neighbours),
+    )
+
+    # --- Stage 1: Known Failure Cluster ---
+    top_sim = 0.0
+    top_neighbour = None
+    if failure_neighbours:
+        top_neighbour = failure_neighbours[0]
+        top_sim = top_neighbour.get("similarity", 0.0)
+
+    if top_sim >= known_failure_threshold and top_neighbour is not None:
+        matched_tags = top_neighbour.get("tags", [])
+        decision = "auto_failure_tag"
+        annotation_state = "auto_failure_tagged"
+        reasoning = (
+            f"Known failure cluster match (similarity={top_sim:.3f}). "
+            f"Auto-tagged with {matched_tags} from nearest confirmed failure."
+        )
+
+        # Severity escalation overrides auto-tag
+        if severity > root_config.SEVERITY_ESCALATION_THRESHOLD:
+            decision = "send_to_review"
+            annotation_state = "human_review"
+            reasoning += f" Escalated to human review due to high severity ({severity:.2f})."
+
+        return {
+            "decision": decision,
+            "confidence": round(top_sim, 4),
+            "reasoning": reasoning,
+            "annotation_state": annotation_state,
+            "route": "known_failure",
+            "severity": severity,
+            "failure_tags": matched_tags,
+            "top_failure_similarity": round(top_sim, 4),
+        }
+
+    # --- Stage 2: RAG Failure Diagnosis ---
+    if diagnosis_result is not None and top_sim >= novelty_threshold:
+        diag_tags = diagnosis_result.get("tags", [])
+        diag_confidence = min(top_sim, 0.99)  # proxy from retrieval similarity
+
+        if diag_confidence >= tag_confidence_high:
+            decision = "auto_failure_tag"
+            annotation_state = "auto_failure_tagged"
+            reasoning = (
+                f"RAG diagnosis confident (sim={diag_confidence:.3f}). "
+                f"Failure tags: {diag_tags}."
+            )
+        elif diag_confidence < tag_confidence_low:
+            decision = "send_to_review"
+            annotation_state = "human_review"
+            reasoning = (
+                f"RAG diagnosis low confidence (sim={diag_confidence:.3f}). "
+                f"Proposed failure tags: {diag_tags}. Human review required."
+            )
+        else:
+            decision = "send_to_review"
+            annotation_state = "human_review"
+            reasoning = (
+                f"RAG diagnosis moderate confidence (sim={diag_confidence:.3f}). "
+                f"Proposed failure tags: {diag_tags}. Human review required."
+            )
+
+        # Severity escalation
+        if severity > root_config.SEVERITY_ESCALATION_THRESHOLD:
+            decision = "send_to_review"
+            annotation_state = "human_review"
+            reasoning += f" Escalated due to high severity ({severity:.2f})."
+
+        return {
+            "decision": decision,
+            "confidence": round(diag_confidence, 4),
+            "reasoning": reasoning,
+            "annotation_state": annotation_state,
+            "route": "rag_diagnosis",
+            "severity": severity,
+            "failure_tags": diag_tags,
+            "top_failure_similarity": round(top_sim, 4),
+        }
+
+    # --- Stage 3: Novel Failure Pool ---
+    decision = "novel_failure_review"
+    annotation_state = "novel_failure"
+    reasoning = (
+        f"No close failure neighbours (max_sim={top_sim:.3f}, "
+        f"threshold={novelty_threshold}). Routed to novel failure pool for human review."
+    )
+    failure_tags = diagnosis_result.get("tags", []) if diagnosis_result else []
+
+    return {
+        "decision": decision,
+        "confidence": round(max(top_sim, 0.1), 4),
+        "reasoning": reasoning,
+        "annotation_state": annotation_state,
+        "route": "novel_failure",
+        "severity": severity,
+        "failure_tags": failure_tags,
+        "top_failure_similarity": round(top_sim, 4),
     }

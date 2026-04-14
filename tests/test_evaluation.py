@@ -67,7 +67,7 @@ def _make_event(event_id="evt_0001", tags=None, proposed_tags=None, state="human
         annotation_state=state,
         tags=tags or [],
         tag_proposal=TagProposal(
-            proposed_tags=proposed_tags or ["CROWDED_SCENE"],
+            proposed_tags=proposed_tags or ["OUT_OF_DISTRIBUTION"],
             evidence_event_ids=["evt_0002"],
             evidence_summary="Test evidence.",
             confidence=confidence,
@@ -83,8 +83,8 @@ def _make_action(event_id="evt_0001", action="approved", original=None, final=No
         event_id=event_id,
         reviewer="Omar",
         action=action,
-        original_tags=original or ["CROWDED_SCENE"],
-        final_tags=final or ["CROWDED_SCENE"],
+        original_tags=original or ["OUT_OF_DISTRIBUTION"],
+        final_tags=final or ["OUT_OF_DISTRIBUTION"],
     )
 
 
@@ -162,12 +162,12 @@ class TestModificationRate:
 class TestTagBreakdown:
     def test_counts_tags(self):
         events = [
-            _make_event(tags=["CROWDED_SCENE", "HIGH_DENSITY"]),
-            _make_event(tags=["CROWDED_SCENE"]),
+            _make_event(tags=["OUT_OF_DISTRIBUTION", "BOUNDARY_FAILURE"]),
+            _make_event(tags=["OUT_OF_DISTRIBUTION"]),
         ]
         bd = tag_breakdown(events)
-        assert bd["CROWDED_SCENE"] == 2
-        assert bd["HIGH_DENSITY"] == 1
+        assert bd["OUT_OF_DISTRIBUTION"] == 2
+        assert bd["BOUNDARY_FAILURE"] == 1
 
     def test_empty(self):
         assert tag_breakdown([]) == {}
@@ -197,29 +197,29 @@ class TestConfidenceCalibration:
 class TestPerTagPrecisionRecall:
     def test_perfect_match(self):
         events = [_make_event(event_id="e1")]
-        actions = [_make_action(event_id="e1", original=["CROWDED_SCENE"], final=["CROWDED_SCENE"])]
+        actions = [_make_action(event_id="e1", original=["OUT_OF_DISTRIBUTION"], final=["OUT_OF_DISTRIBUTION"])]
         pr = per_tag_precision_recall(events, actions)
-        assert pr["CROWDED_SCENE"]["precision"] == 1.0
-        assert pr["CROWDED_SCENE"]["recall"] == 1.0
+        assert pr["OUT_OF_DISTRIBUTION"]["precision"] == 1.0
+        assert pr["OUT_OF_DISTRIBUTION"]["recall"] == 1.0
 
     def test_tag_removed(self):
         events = [_make_event(event_id="e1")]
-        actions = [_make_action(event_id="e1", original=["CROWDED_SCENE", "HIGH_DENSITY"], final=["CROWDED_SCENE"])]
+        actions = [_make_action(event_id="e1", original=["OUT_OF_DISTRIBUTION", "BOUNDARY_FAILURE"], final=["OUT_OF_DISTRIBUTION"])]
         pr = per_tag_precision_recall(events, actions)
-        assert pr["HIGH_DENSITY"]["precision"] == 0.0
-        assert pr["CROWDED_SCENE"]["precision"] == 1.0
+        assert pr["BOUNDARY_FAILURE"]["precision"] == 0.0
+        assert pr["OUT_OF_DISTRIBUTION"]["precision"] == 1.0
 
     def test_tag_added(self):
         events = [_make_event(event_id="e1")]
-        actions = [_make_action(event_id="e1", original=["CROWDED_SCENE"], final=["CROWDED_SCENE", "SPARSE_SCENE"])]
+        actions = [_make_action(event_id="e1", original=["OUT_OF_DISTRIBUTION"], final=["OUT_OF_DISTRIBUTION", "SCALE_FAILURE"])]
         pr = per_tag_precision_recall(events, actions)
-        assert pr["SPARSE_SCENE"]["recall"] == 0.0  # wasn't proposed
+        assert pr["SCALE_FAILURE"]["recall"] == 0.0  # wasn't proposed
 
 
 class TestDuplicateDetection:
     def test_flagged_and_confirmed(self):
         events = [
-            _make_event(event_id="e1", state="near_duplicate", proposed_tags=["NEAR_DUPLICATE"]),
+            _make_event(event_id="e1", state="near_duplicate", proposed_tags=["OCCLUSION_FAILURE"]),
             _make_event(event_id="e2", state="human_review"),
         ]
         actions = [_make_action(event_id="e1", action="approved")]
@@ -231,7 +231,7 @@ class TestDuplicateDetection:
 
 class TestRareCaseIdentification:
     def test_flagged_rare(self):
-        events = [_make_event(event_id="e1", state="rare_case", proposed_tags=["RARE_COMPOSITION"])]
+        events = [_make_event(event_id="e1", state="rare_case", proposed_tags=["FINE_GRAINED_CONFUSION"])]
         actions = [_make_action(event_id="e1", action="approved")]
         result = rare_case_identification(events, actions)
         assert result["total_flagged"] == 1
@@ -242,8 +242,8 @@ class TestRareCaseIdentification:
 
 class TestBaselines:
     def test_always_on_rag(self):
-        event = _make_event(proposed_tags=["CROWDED_SCENE", "HIGH_DENSITY"])
-        assert always_on_rag_tags(event) == ["CROWDED_SCENE", "HIGH_DENSITY"]
+        event = _make_event(proposed_tags=["OUT_OF_DISTRIBUTION", "BOUNDARY_FAILURE"])
+        assert always_on_rag_tags(event) == ["OUT_OF_DISTRIBUTION", "BOUNDARY_FAILURE"]
 
     def test_similarity_only_infers_from_features(self):
         n = _make_neighbour()
@@ -252,11 +252,11 @@ class TestBaselines:
         assert len(tags) > 0  # should infer at least one tag from features
 
     def test_similarity_only_with_event_map(self):
-        e1 = _make_event(event_id="e1", tags=["CROWDED_SCENE"], neighbours=[_make_neighbour(event_id="e2")])
-        e2 = _make_event(event_id="e2", tags=["CROWDED_SCENE", "HIGH_DENSITY"])
+        e1 = _make_event(event_id="e1", tags=["OUT_OF_DISTRIBUTION"], neighbours=[_make_neighbour(event_id="e2")])
+        e2 = _make_event(event_id="e2", tags=["OUT_OF_DISTRIBUTION", "BOUNDARY_FAILURE"])
         event_map = {"e1": e1, "e2": e2}
         tags = similarity_only_with_event_map(e1, event_map)
-        assert "CROWDED_SCENE" in tags
+        assert "OUT_OF_DISTRIBUTION" in tags
 
 
 # ---- Comparison ----
@@ -316,13 +316,13 @@ class TestHarness:
         assert "NOT_A_REAL_TAG" in invalid
 
     def test_valid_vocabulary_passes(self):
-        ok, invalid = validate_vocabulary(["CROWDED_SCENE", "SPARSE_SCENE"])
+        ok, invalid = validate_vocabulary(["OUT_OF_DISTRIBUTION", "SCALE_FAILURE"])
         assert ok is True
 
     def test_validate_dataset(self):
         # Need two events so evidence_event_ids cross-reference resolves
-        e1 = _make_event(event_id="evt_0001", proposed_tags=["CROWDED_SCENE"])
-        e2 = _make_event(event_id="evt_0002", proposed_tags=["SPARSE_SCENE"])
+        e1 = _make_event(event_id="evt_0001", proposed_tags=["OUT_OF_DISTRIBUTION"])
+        e2 = _make_event(event_id="evt_0002", proposed_tags=["SCALE_FAILURE"])
         raw = [e1.model_dump(), e2.model_dump()]
         summary = validate_dataset(raw)
         assert summary["total"] == 2

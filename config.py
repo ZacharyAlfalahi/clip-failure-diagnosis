@@ -8,14 +8,42 @@ MODEL_NAME = "clip-ViT-B-32"
 INDEX_PATH = "./vector.index"     # where FAISS index will be saved
 TOP_K = 3
 
-# for retrieval 
-QUERY_IMAGE_PATH = "./images/" #sample image path for testing 
+# for retrieval
+QUERY_IMAGE_PATH = "./images/" #sample image path for testing
 
-# similarity threshold 
+# similarity threshold
 THRESHOLD = 0.70
 LLM_MODEL_NAME = "llama3.2"
 TAGS_OUTPUT_PATH = "tags.json"
 
-# Historical retrieval 
+# Historical retrieval
 TAG_HISTORY_PATH = "tag_history.pkl"   # where the store is persisted
-TAG_HISTORY_THRESHOLD = 0.80  
+TAG_HISTORY_THRESHOLD = 0.80
+
+# ---------------------------------------------------------------------------
+# Failure auditing thresholds
+# ---------------------------------------------------------------------------
+FAILURE_CONFIDENCE_THRESHOLD = 0.50   # model score below this → failure candidate
+KNOWN_FAILURE_THRESHOLD = 0.85        # FAISS sim for auto-tag in Stage 1
+NOVELTY_THRESHOLD = 0.35              # below this → novel failure pool
+SUCCESS_POOL_MIN = 20                 # min successes before contrastive retrieval
+FAILURE_INDEX_PATH = "failure_vector.index"
+SUCCESS_INDEX_PATH = "success_vector.index"
+CONSENSUS_THRESHOLD = 0.70            # all models must exceed this for consensus
+SEVERITY_ESCALATION_THRESHOLD = 0.70  # severity above this escalates to human review
+
+# ---------------------------------------------------------------------------
+# SAM config
+# ---------------------------------------------------------------------------
+SAM_CHECKPOINT = "sam_vit_h_4b8939.pth"
+SAM_MODEL_TYPE = "vit_h"
+
+# ---------------------------------------------------------------------------
+# Signal extraction parameters
+# ---------------------------------------------------------------------------
+NEIGHBOURHOOD_PURITY_K = 20
+CLIP_TOP_K_CATEGORIES = 3
+INSTABILITY_NUM_PERTURBATIONS = 5
+INSTABILITY_NOISE_STD = 0.02
+INSTABILITY_K = 10
+FRAGMENTATION_CAP = 5.0

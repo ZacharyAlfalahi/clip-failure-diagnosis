@@ -80,30 +80,22 @@ def always_on_rag_tags(event: Event) -> list[str]:
 
 
 def _infer_tags_from_features(features) -> list[str]:
-    """Heuristic tag assignment from Features (used when neighbours lack tags)."""
+    """ Heuristic tag assignment from Features (used when neighbours lack tags)."""
     tags = []
     oc = features.object_count
-    density = features.scene_density
     area = features.avg_object_area
     cats = features.unique_categories
 
-    if oc > 10:
-        tags.append("CROWDED_SCENE")
-    elif oc <= 3:
-        tags.append("SPARSE_SCENE")
+    # Scale-related failures
+    if area < 0.05 or area > 0.8:
+        tags.append("SCALE_FAILURE")
 
-    if density > 2.0:
-        tags.append("HIGH_DENSITY")
-    elif density < 0.3:
-        tags.append("LOW_DENSITY")
-
-    if oc == 1:
-        tags.append("SINGLE_DOMINANT_OBJECT")
-
+    # Fine-grained confusion: many similar categories
     if len(cats) >= 4:
-        tags.append("MULTI_CATEGORY")
+        tags.append("FINE_GRAINED_CONFUSION")
 
-    if area < 0.05:
-        tags.append("SMALL_OBJECTS_DOMINANT")
+    # Structural: high object count with low area → occlusion likely
+    if oc > 10 and area < 0.1:
+        tags.append("OCCLUSION_FAILURE")
 
-    return tags or ["SPARSE_SCENE"]
+    return tags or ["OUT_OF_DISTRIBUTION"]

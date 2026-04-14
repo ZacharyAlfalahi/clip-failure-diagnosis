@@ -83,7 +83,7 @@ else:
 
         view_mode = st.radio(
             "View",
-            ["Image Review", "Evaluation", "Comparison", "Audit Log"],
+            ["Image Review", "Failure Library", "Analytics", "Evaluation", "Comparison", "Audit Log"],
             key="view_mode",
             horizontal=True,
         )
@@ -99,6 +99,17 @@ else:
         render_progress_bar(store)
         render_batch_actions(store)
         render_grid(filtered_events, store)
+
+    elif view_mode == "Failure Library":
+        from dashboard.components.failure_library import render_failure_library
+        events = store.get_all_events()
+        render_failure_library(events)
+
+    elif view_mode == "Analytics":
+        from dashboard.components.analytics import render_analytics
+        events = store.get_all_events()
+        actions = store.get_all_actions()
+        render_analytics(events, actions)
 
     elif view_mode == "Evaluation":
         events = store.get_all_events()

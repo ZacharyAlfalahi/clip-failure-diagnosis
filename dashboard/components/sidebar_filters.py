@@ -16,7 +16,7 @@ def render_sidebar_filters(store) -> list:
         search = st.text_input("Search", placeholder="Event ID, tag, or category", key="filter_search")
 
         # Agent decision
-        agent_opts = ["all", "auto_accept", "send_to_review", "discard"]
+        agent_opts = ["all", "auto_accept", "send_to_review", "discard", "auto_failure_tag", "novel_failure_review"]
         agent_decision = st.selectbox("Agent Decision", agent_opts, key="filter_agent_decision")
 
         # Confidence range

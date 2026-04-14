@@ -29,18 +29,29 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import config
-import llm_client
-from faiss_clip_indexer import load_faiss_index, load_clip_model
+from indexing.faiss_clip_indexer import load_faiss_index, load_clip_model
 from schemas import AllowedTag, EventSummary, NeighbourInfo, TaggingResult
-from retrieval import retrieve_similar_images
-from tag_history_store import (
+from indexing.retrieval import retrieve_similar_images
+from stores.tag_history_store import (
     embed_image,
     load_history,
     lookup_history,
     add_to_history,
     save_history,
 )
-from rag_tagger import build_prompt, validate_llm_output
+from tagging.rag_tagger import build_prompt, validate_llm_output
+from inference.model_runner import run_signal_extraction, load_sam_model, _encode_coco_text_prompts
+from stores.failure_history_store import (
+    load_failure_history,
+    save_failure_history,
+    add_failure,
+    add_success,
+    lookup_similar_failures,
+    lookup_contrastive_successes,
+)
+from tagging.rag_tagger import build_failure_prompt, validate_failure_output, diagnose_failure
+from dashboard.agent import run_failure_agent_pipeline
+from inference.llm_client import generate as llm_generate, check_model_available
 
 METADATA_PATH     = "image_metadata.pkl"
 IMAGE_EXTENSIONS  = getattr(config, "IMAGE_EXTENSIONS", {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff"})
@@ -120,7 +131,7 @@ def _tag_with_llm(
 
     last_error = None
     for attempt in range(1, max_retries + 1):
-        raw_response = llm_client.generate(
+        raw_response = llm_generate(
             prompt=prompt,
             model=config.LLM_MODEL_NAME,
             temperature=0.1 * attempt,
@@ -183,10 +194,10 @@ def _build_record(
                 for eid in (result.evidence_ids or [])
             ],
             "evidence_summary": result.summary,
-            "confidence":       None,   # filled downstream by agent_decision
+            "confidence":       round(float(neighbours[0].similarity_score), 4) if neighbours else 0.0,
         }
         tags             = []           # confirmed tags remain empty until reviewed
-        annotation_state = "pending_review"
+        annotation_state = "pending"
     else:
         tag_proposal     = None
         tags             = []
@@ -196,7 +207,7 @@ def _build_record(
     if route == "history":
         tags             = result.tags if result else []
         tag_proposal     = None
-        annotation_state = "auto_tagged"
+        annotation_state = "auto_accepted"
 
     return {
         "event_id":    event_id,
@@ -305,6 +316,129 @@ def tag_single_image(
 
     # 5. Low-similarity → store neighbours only, no tagging
     return None, "low_similarity", neighbours
+
+
+# ---------------------------------------------------------------------------
+# Failure auditing — single image
+# ---------------------------------------------------------------------------
+
+def audit_single_image(
+    image_path: str,
+    model,
+    faiss_index,
+    data_dict: dict,
+    sam_predictor,
+    text_embeddings,
+    failure_index,
+    failure_meta: list,
+    success_index,
+    success_meta: list,
+    img_data: dict | None = None,
+) -> tuple:
+    """ Run signal extraction and failure auditing on a single image.
+
+    Returns (extraction_result, agent_result, diagnosis_result) where
+    agent_result and diagnosis_result are None when the image is not a
+    failure candidate.
+    """
+    coco_labels = {d.get("label", "") for d in (img_data or {}).get("detections", []) if d.get("label")}
+    coco_category_count = len(coco_labels)
+
+    extraction_result = run_signal_extraction(
+        image_path=image_path,
+        clip_model=model,
+        faiss_index=faiss_index,
+        data_dict=data_dict,
+        sam_predictor=sam_predictor,
+        text_embeddings=text_embeddings,
+        coco_category_count=coco_category_count,
+    )
+
+    if extraction_result.is_failure_candidate:
+        emb = embed_image(image_path, model)
+
+        failure_neighbours = lookup_similar_failures(emb, failure_index, failure_meta)
+        contrastive_neighbours = lookup_contrastive_successes(emb, success_index, success_meta)
+
+        query_event = _build_query_event(image_path, img_data)
+        query_event.model_signals = extraction_result.signals
+        query_event.disagreement = extraction_result.disagreement
+
+        diagnosis_result = None
+        try:
+            diagnosis_result = diagnose_failure(
+                query_event, failure_neighbours, contrastive_neighbours,
+            )
+        except Exception as exc:
+            print(f"  [WARN] diagnose_failure failed: {exc}")
+
+        agent_result = run_failure_agent_pipeline(
+            signals=extraction_result.signals.to_dict(),
+            disagreement=extraction_result.disagreement.to_dict(),
+            failure_neighbours=failure_neighbours,
+            contrastive_neighbours=contrastive_neighbours,
+            diagnosis_result=diagnosis_result.to_dict() if diagnosis_result else None,
+        )
+
+        return extraction_result, agent_result, diagnosis_result
+
+    # All models agree — not a failure candidate
+    if extraction_result.disagreement.all_model_consensus:
+        return extraction_result, None, None
+
+    return extraction_result, None, None
+
+
+# ---------------------------------------------------------------------------
+# Audit record builder
+# ---------------------------------------------------------------------------
+
+def _build_audit_record(
+    event_id: str,
+    image_path: str,
+    img_data: dict,
+    neighbours: list,
+    result: TaggingResult | None,
+    route: str,
+    data_dict: dict | None,
+    extraction_result,
+    agent_result: dict | None,
+    diagnosis_result=None,
+) -> dict:
+    """ Extend the standard _build_record output with failure-audit fields.
+
+    Adds model_signals, cross_model_disagreement, failure_diagnosis, and
+    is_failure_candidate to the base record.
+    """
+    record = _build_record(
+        event_id=event_id,
+        image_path=image_path,
+        img_data=img_data,
+        neighbours=neighbours,
+        result=result,
+        route=route,
+        data_dict=data_dict,
+    )
+
+    record["model_signals"] = extraction_result.signals.to_dict()
+    record["cross_model_disagreement"] = extraction_result.disagreement.to_dict()
+    record["is_failure_candidate"] = extraction_result.is_failure_candidate
+
+    if agent_result or diagnosis_result:
+        diag = diagnosis_result.to_dict() if diagnosis_result else {}
+        record["failure_diagnosis"] = {
+            "failure_tags": diag.get("tags", agent_result.get("failure_tags", []) if agent_result else []),
+            "evidence_ids": diag.get("evidence_ids", []),
+            "contrastive_ids": diag.get("contrastive_ids", []),
+            "causal_summary": diag.get("summary", agent_result.get("causal_summary", "") if agent_result else ""),
+            "severity": diag.get("severity", agent_result.get("severity", 0.0) if agent_result else 0.0),
+            "schema_version": diag.get("schema_version", ""),
+            "route": agent_result.get("route", "") if agent_result else "",
+        }
+    else:
+        record["failure_diagnosis"] = None
+
+    return record
 
 
 # ---------------------------------------------------------------------------
@@ -428,6 +562,149 @@ def run_batch() -> dict:
 
 
 # ---------------------------------------------------------------------------
+# Audit batch runner
+# ---------------------------------------------------------------------------
+
+def run_audit_batch() -> dict:
+    """ Run failure auditing across all images in IMAGE_FOLDER.
+
+    Parallel to run_batch but adds signal extraction and failure diagnosis.
+    Maintains failure and success pools for contrastive retrieval.
+    """
+    images = discover_images(IMAGE_FOLDER, IMAGE_EXTENSIONS)
+    query_size = getattr(config, "QUERY_SIZE", len(images))
+    images = images[:query_size]
+    total = len(images)
+
+    print(f"\n[AuditBatch] Found {total} image(s) to process (QUERY_SIZE={query_size})")
+    print(f"[AuditBatch] Output: {BATCH_OUTPUT_PATH}\n")
+
+    if total == 0:
+        print("[AuditBatch] Nothing to do.")
+        return {"summary": {}, "results": []}
+
+    # Load shared artefacts
+    print("[AuditBatch] Loading CLIP model...")
+    model = load_clip_model()
+
+    print("[AuditBatch] Loading FAISS index...")
+    faiss_index, _ = load_faiss_index(config.INDEX_PATH)
+
+    print(f"[AuditBatch] Loading metadata from {METADATA_PATH}...")
+    with open(METADATA_PATH, "rb") as f:
+        data_dict = pickle.load(f)
+
+    print("[AuditBatch] Loading failure history...")
+    failure_index, failure_meta, success_index, success_meta = load_failure_history()
+
+    print("[AuditBatch] Loading SAM predictor...")
+    sam_predictor = load_sam_model()
+
+    print("[AuditBatch] Encoding COCO text prompts...")
+    text_embeddings = _encode_coco_text_prompts(model)
+
+    all_items = list(data_dict.values())
+    path_to_meta = {v.get("image_path", ""): v for v in all_items}
+
+    succeeded = failed = failure_candidates = consensus_hits = 0
+    results = []
+
+    for i, img_path in enumerate(images, start=1):
+        path_str = str(img_path)
+        event_id = _make_event_id(i - 1)
+        print(f"\n[{i}/{total}] {path_str}  ({event_id})")
+
+        img_data = path_to_meta.get(path_str, {})
+
+        try:
+            extraction_result, agent_result, diagnosis_result = audit_single_image(
+                image_path=path_str,
+                model=model,
+                faiss_index=faiss_index,
+                data_dict=data_dict,
+                sam_predictor=sam_predictor,
+                text_embeddings=text_embeddings,
+                failure_index=failure_index,
+                failure_meta=failure_meta,
+                success_index=success_index,
+                success_meta=success_meta,
+                img_data=img_data,
+            )
+
+            emb = embed_image(path_str, model)
+
+            if extraction_result.is_failure_candidate and agent_result is not None:
+                failure_candidates += 1
+                severity = agent_result.get("severity", 0.0)
+                failure_tags = agent_result.get("failure_tags", [])
+                failure_index, failure_meta = add_failure(
+                    emb, path_str, failure_tags, severity,
+                    extraction_result.signals.to_dict(),
+                    failure_index, failure_meta,
+                )
+                route = agent_result.get("route", "failure_audit")
+                print(f"  [FAILURE] severity={severity:.2f} tags={failure_tags}")
+            elif extraction_result.disagreement.all_model_consensus:
+                consensus_hits += 1
+                success_index, success_meta = add_success(
+                    emb, path_str,
+                    extraction_result.signals.to_dict(),
+                    success_index, success_meta,
+                )
+                route = "consensus"
+                print(f"  [CONSENSUS] all models agree")
+            else:
+                route = "audit_inconclusive"
+                print(f"  [INCONCLUSIVE] not failure, no consensus")
+
+            record = _build_audit_record(
+                event_id=event_id,
+                image_path=path_str,
+                img_data=img_data,
+                neighbours=[],
+                result=None,
+                route=route,
+                data_dict=data_dict,
+                extraction_result=extraction_result,
+                agent_result=agent_result,
+                diagnosis_result=diagnosis_result,
+            )
+            results.append(record)
+            succeeded += 1
+
+        except Exception:
+            print(f"  [ERROR] {traceback.format_exc()}")
+            results.append({
+                "event_id": event_id,
+                "image_path": path_str,
+                "status": "error",
+                "error": traceback.format_exc(),
+            })
+            failed += 1
+
+    # Persist failure/success pools
+    print("\n[AuditBatch] Saving failure history...")
+    save_failure_history(failure_index, failure_meta, success_index, success_meta)
+
+    # Free heavy models
+    del sam_predictor
+
+    summary = {
+        "total": total,
+        "succeeded": succeeded,
+        "failed": failed,
+        "failure_candidates": failure_candidates,
+        "consensus_hits": consensus_hits,
+    }
+
+    print("\n=== Audit Batch Summary ===")
+    for k, v in summary.items():
+        print(f"  {k:<22}: {v}")
+
+    return {"summary": summary, "results": results}
+
+
+# ---------------------------------------------------------------------------
 # Export + entry point
 # ---------------------------------------------------------------------------
 
@@ -438,9 +715,22 @@ def export_batch_result(batch: dict) -> None:
 
 
 if __name__ == "__main__":
-    if not llm_client.check_model_available(config.LLM_MODEL_NAME):
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Batch image tagging / auditing pipeline.")
+    parser.add_argument(
+        "--mode", choices=["tag", "audit"], default="tag",
+        help="Pipeline mode: 'tag' (default) runs standard tagging, 'audit' runs failure auditing.",
+    )
+    args = parser.parse_args()
+
+    if not check_model_available(config.LLM_MODEL_NAME):
         print("WARNING: Ollama is not reachable at localhost:11434.")
         print("(Only required for images above the similarity threshold.)\n")
 
-    batch = run_batch()
+    if args.mode == "audit":
+        batch = run_audit_batch()
+    else:
+        batch = run_batch()
+
     export_batch_result(batch)
