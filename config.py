@@ -49,12 +49,12 @@ CLIP_EMBEDDING_ALPHA = 0.7             # image weight in multimodal fusion (exis
 SAM_CHECKPOINT_PATH = "./sam_vit_b_01ec64.pth"
 SAM_MODEL_TYPE      = "vit_b"
 # Device for SAM and GroundingDINO: "cpu" | "mps" (Apple Silicon) | "cuda"
-SAM_DEVICE          = "cpu"
+SAM_DEVICE          = "cuda"
 
 # GroundingDINO model configuration (loaded via HuggingFace transformers)
 # Weights (~340 MB) are downloaded automatically from HuggingFace on first use.
 DINO_CHECKPOINT = "IDEA-Research/grounding-dino-tiny"
-DINO_DEVICE     = "cpu"
+DINO_DEVICE     = "cuda"
 
 # SAM signal thresholds
 SAM_NOISE_SIGMA = 0.01                 # Gaussian noise σ for self-consistency pass

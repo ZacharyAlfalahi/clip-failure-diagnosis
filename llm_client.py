@@ -1,14 +1,14 @@
 """ Ollama LLM client for local Llama inference (OpenAI-compatible API)."""
-
+import os
 from openai import OpenAI
 
-DEFAULT_MODEL = "llama3.2"
-
+DEFAULT_MODEL = "llama-3.2-3b-preview"
 
 def _get_client():
-    """ Create a client pointing at the local Ollama server."""
-    return OpenAI(base_url="http://localhost:11434/v1", api_key="ollama")
-
+    return OpenAI(
+        base_url="https://api.groq.com/openai/v1",
+        api_key=os.environ["GROQ_API_KEY"]
+    )
 
 def generate(prompt, model=DEFAULT_MODEL, temperature=0.2, max_tokens=1024):
     """
