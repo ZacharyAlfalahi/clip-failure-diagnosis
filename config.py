@@ -28,7 +28,7 @@ QUERY_IMAGE_PATH = "./images/" #sample image path for testing
 
 # similarity threshold
 THRESHOLD = 0.70
-LLM_MODEL_NAME = "llama3.2"
+LLM_MODEL_NAME = "llama-3.1-8b-instant"
 TAGS_OUTPUT_PATH = "tags.json"
 
 # Historical retrieval
@@ -85,7 +85,7 @@ DINO_PROMPT_PHRASES = [
 
 # Scene consistency thresholds
 SPATIAL_SEMANTIC_THRESHOLD = 0.40     # cosine similarity below this → spatial_semantic_inconsistent
-COVERAGE_DETECTION_RATIO_MAX = 8      # SAM/DINO ratio above this → coverage_detection_inconsistent
+COVERAGE_DETECTION_RATIO_MAX = 40      # SAM/DINO ratio above this → coverage_detection_inconsistent
 CLIP_HIGH_CONFIDENCE_THRESHOLD = 0.70 # used in structure_embedding_consistency check
 
 # Failure candidate gate
