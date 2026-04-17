@@ -6,21 +6,9 @@ fiftyone==1.13.1
 pycocotools==2.0.11
 python-dotenv
 pytest
-openai>=1.0.0
 streamlit>=1.30.0
 pydantic>=2.0.0
 matplotlib
 mongoengine
 
-# --- Foundation model inference (Phase 1) ---
-# PyTorch: install SEPARATELY before the lines below — see install instructions.
-#   CPU / Apple Silicon MPS:  pip install torch torchvision
-#   Linux CUDA 11.8:          pip install torch torchvision --index-url https://download.pytorch.org/whl/cu118
-#   Linux CUDA 12.1:          pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
-#
-# SAM (Segment Anything Model): install SEPARATELY after PyTorch:
-#   pip install git+https://github.com/facebookresearch/segment-anything.git
-#   Then download a checkpoint — see config.py SAM_CHECKPOINT_PATH comment.
-#
-# GroundingDINO (via HuggingFace — no compilation, weights auto-download):
 transformers>=4.38.0
