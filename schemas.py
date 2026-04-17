@@ -129,23 +129,14 @@ class AuditResult:
     """
 
     failure_modes: list
-                 # list[str] from FailureMode vocabulary
     primary_consistency_failure: str
-                 # "spatial_semantic" | "coverage_detection" | "structure_embedding" | "none"
     primary_model: str
-                 # "clip" | "sam" | "dino" | "all"
     causal_explanation: str
-                 # minimum 2 sentences
     evidence_ids: list
-                 # list[str] — image IDs from failure/success neighbor records
     confidence: float
-                 # 0.0 – 1.0
     schema_version: str
-                 # must be "v2"
     rag_failed: bool = False
-                 # True when all retries exhausted
     raw_llm_output: Optional[str] = None
-                 # last raw LLM output, populated only when rag_failed=True
 
     def to_dict(self) -> dict:
         return {
@@ -160,6 +151,7 @@ class AuditResult:
         }
 
 
+
 @dataclass
 class ModelSignals:
     """
@@ -169,52 +161,41 @@ class ModelSignals:
     cross-model scene consistency relationships and a scalar summary score.
     """
 
-    # ------------------------------------------------------------------
-    # CLIP signals (4)
-    # ------------------------------------------------------------------
-    clip_top1_confidence: float       # softmax top-1 score over tag vocabulary
-    clip_entropy: float               # entropy over full label distribution (nats)
-    clip_margin: float                # top-1 minus top-2 softmax score
-    zero_shot_fail: bool              # True if clip_top1_confidence < threshold
+    # CLIP
+    clip_top1_confidence: float = 0.0
+    clip_entropy: float = 0.0
+    clip_margin: float = 0.0
+    zero_shot_fail: bool = False
+    clip_entropy_fail: bool = False
+    clip_margin_fail: bool = False
 
-    # ------------------------------------------------------------------
-    # SAM signals (4)
-    # ------------------------------------------------------------------
-    sam_mask_count: int               # number of masks produced by SAM
-    sam_mean_iou: float               # mean IoU across two noisy forward passes
-    sam_boundary_ambiguity: float     # fraction of masks with ambiguous edges
-    no_mask_fail: bool                # True if sam_mask_count == 0
+    # SAM
+    sam_mask_count: int = 0
+    sam_mean_iou: float = 0.0
+    sam_boundary_ambiguity: float = 0.0
+    no_mask_fail: bool = False
 
-    # ------------------------------------------------------------------
-    # GroundingDINO signals (2)
-    # ------------------------------------------------------------------
-    dino_max_confidence: float        # max box confidence across all DINO prompts
-    low_detection_confidence: bool    # True if dino_max_confidence < threshold
+    # GroundingDINO
+    dino_max_confidence: float = 0.0
+    low_detection_confidence: bool = False
 
-    # ------------------------------------------------------------------
-    # Scene consistency relationships (3 named, each with a boolean flag)
-    # ------------------------------------------------------------------
-    spatial_semantic_consistency: float        # cosine sim: CLIP(top-1 label) vs mean CLIP(DINO categories)
-    spatial_semantic_inconsistent: bool        # True if spatial_semantic_consistency < threshold
-
-    coverage_detection_consistency: float     # ratio: sam_mask_count / dino_detection_count
-    coverage_detection_inconsistent: bool     # True if ratio > max threshold
-
-    structure_embedding_inconsistent: bool    # True if CLIP confident but SAM boundary fragmented
-
-    # ------------------------------------------------------------------
-    # Summary
-    # ------------------------------------------------------------------
-    scene_consistency_score: float    # fraction of 3 relationships that are consistent (0, 0.33, 0.67, 1.0)
-    is_failure_candidate: bool        # True if score < threshold OR any individual fail flag set
+    # Scene consistency
+    spatial_semantic_consistency: float = 0.0
+    spatial_semantic_inconsistent: bool = False
+    coverage_detection_consistency: float = 0.0
+    coverage_detection_inconsistent: bool = False
+    structure_embedding_inconsistent: bool = False
+    scene_consistency_score: float = 0.0
+    is_failure_candidate: bool = False
 
     def to_dict(self) -> dict:
-        """Serialise to a plain dict for embedding into image_metadata.pkl."""
         return {
             "clip_top1_confidence": self.clip_top1_confidence,
             "clip_entropy": self.clip_entropy,
             "clip_margin": self.clip_margin,
             "zero_shot_fail": self.zero_shot_fail,
+            "clip_entropy_fail": self.clip_entropy_fail,      # ← add
+            "clip_margin_fail": self.clip_margin_fail,        # ← add
             "sam_mask_count": self.sam_mask_count,
             "sam_mean_iou": self.sam_mean_iou,
             "sam_boundary_ambiguity": self.sam_boundary_ambiguity,

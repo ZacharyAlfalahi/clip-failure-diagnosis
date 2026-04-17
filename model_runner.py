@@ -1,5 +1,5 @@
 """
-Phase 1 — Foundation Model Failure Auditing: Model Inference & Signal Extraction.
+Foundation Model Failure Auditing: Model Inference & Signal Extraction.
 
 Runs CLIP, SAM, and GroundingDINO on a single image and returns a ModelSignals
 dataclass containing all confidence signals and three named scene consistency
@@ -39,7 +39,7 @@ import numpy as np
 from PIL import Image
 
 import config
-from schemas import AllowedTag, ModelSignals
+from schemas import ModelSignals
 
 # ---------------------------------------------------------------------------
 # Stub flag — honour environment variable or explicit kwarg
@@ -128,20 +128,15 @@ def _softmax(x: np.ndarray) -> np.ndarray:
 
 
 def _compute_clip_signals(image: Image.Image) -> Tuple[float, float, float, bool, np.ndarray, str]:
-    """
-    Returns (top1_conf, entropy, margin, zero_shot_fail, image_embedding, top1_label).
-    image_embedding is the raw CLIP image vector (not normalised).
-    """
     model = _load_clip()
-    tags: List[str] = AllowedTag.values()
+    tags: List[str] = config.DINO_PROMPT_PHRASES
 
     image_emb: np.ndarray = model.encode(image, convert_to_numpy=True)
     text_embs: np.ndarray = model.encode(tags, convert_to_numpy=True)
 
-    # Cosine similarities → softmax probabilities
     image_norm = image_emb / (np.linalg.norm(image_emb) + 1e-8)
     text_norms = text_embs / (np.linalg.norm(text_embs, axis=1, keepdims=True) + 1e-8)
-    sims = text_norms @ image_norm  # shape (num_tags,)
+    sims = text_norms @ image_norm
     probs = _softmax(sims)
 
     sorted_idx = np.argsort(probs)[::-1]
@@ -151,10 +146,19 @@ def _compute_clip_signals(image: Image.Image) -> Tuple[float, float, float, bool
 
     entropy = float(-np.sum(probs * np.log(probs + 1e-12)))
     margin = top1_conf - top2_conf
-    zero_shot_fail = top1_conf < config.CLIP_ZERO_SHOT_FAIL_THRESHOLD
+    zero_shot_fail = False  # disabled — see note below
+    clip_entropy_fail = entropy > config.CLIP_HIGH_ENTROPY_THRESHOLD
+    clip_margin_fail = margin < config.CLIP_LOW_MARGIN_THRESHOLD
+    clip_fail = clip_entropy_fail or clip_margin_fail
 
-    return top1_conf, entropy, margin, zero_shot_fail, image_emb, top1_label
+    return top1_conf, entropy, margin, image_emb, top1_label
 
+# NOTE: zero_shot_fail is intentionally disabled as a failure candidate trigger.
+# CLIP top-1 confidence over a narrow 10-phrase label set produces a near-uniform
+# softmax (~0.10 per label) regardless of image content, making it an unreliable
+# signal. CLIP is retained for spatial_semantic_consistency where it compares
+# embeddings relationally rather than as an absolute classifier. This limitation
+# is documented in the evaluation chapter.
 
 # ---------------------------------------------------------------------------
 # SAM helpers
@@ -222,42 +226,37 @@ def _compute_sam_signals(image: Image.Image) -> Tuple[int, float, float, bool]:
 # ---------------------------------------------------------------------------
 # GroundingDINO helpers
 # ---------------------------------------------------------------------------
-
 def _compute_dino_signals(image: Image.Image) -> Tuple[float, bool, int, List[str]]:
-    """
-    Returns (dino_max_confidence, low_detection_confidence, detection_count, detected_labels).
-    detected_labels is the list of phrase names that produced at least one box.
-    """
     import torch
     model, processor = _load_dino()
     device = next(model.parameters()).device
 
-    all_scores: List[float] = []
-    detected_labels: List[str] = []
+    combined_prompt = " . ".join(config.DINO_PROMPT_PHRASES)
 
-    for phrase in config.DINO_PROMPT_PHRASES:
-        inputs = processor(images=image, text=phrase, return_tensors="pt").to(device)
-        with torch.no_grad():
-            outputs = model(**inputs)
+    inputs = processor(
+        images=image, text=combined_prompt, return_tensors="pt"
+    ).to(device)
 
-        results = processor.post_process_grounded_object_detection(
-            outputs,
-            threshold=config.DINO_BOX_THRESHOLD,
-            text_threshold=config.DINO_TEXT_THRESHOLD,
-            target_sizes=[image.size[::-1]],
-        )[0]
+    with torch.no_grad():
+        outputs = model(**inputs)
 
-        scores = results["scores"].cpu().numpy()
-        if len(scores) > 0:
-            all_scores.extend(scores.tolist())
-            detected_labels.append(phrase)
+    results = processor.post_process_grounded_object_detection(
+        outputs,
+        threshold=config.DINO_BOX_THRESHOLD,
+        text_threshold=config.DINO_TEXT_THRESHOLD,
+        target_sizes=[image.size[::-1]],
+    )[0]
 
-    dino_max_confidence = float(max(all_scores)) if all_scores else 0.0
+    scores = results["scores"].cpu().numpy()
+    # use text_labels to avoid FutureWarning
+    text_labels = results.get("text_labels", results.get("labels", []))
+
+    dino_max_confidence = float(scores.max()) if len(scores) > 0 else 0.0
     low_detection_confidence = dino_max_confidence < config.DINO_LOW_CONFIDENCE_THRESHOLD
-    detection_count = len(all_scores)
+    detection_count = len(scores)  # total boxes, not unique phrases
+    detected_labels = list(set(text_labels)) if len(text_labels) > 0 else []
 
     return dino_max_confidence, low_detection_confidence, detection_count, detected_labels
-
 
 # ---------------------------------------------------------------------------
 # Scene consistency
@@ -268,6 +267,7 @@ def _compute_scene_consistency(
     clip_image_emb: np.ndarray,
     top1_label: str,
     sam_mask_count: int,
+    sam_mean_iou: float,
     sam_boundary_ambiguity: float,
     dino_detection_count: int,
     detected_dino_labels: List[str],
@@ -306,10 +306,12 @@ def _compute_scene_consistency(
     coverage_inconsistent = coverage_ratio > config.COVERAGE_DETECTION_RATIO_MAX
 
     # 3. Structure-embedding consistency ----------------------------------------
-    structure_inconsistent = (
-        clip_top1_confidence > config.CLIP_HIGH_CONFIDENCE_THRESHOLD
-        and sam_boundary_ambiguity > config.SAM_BOUNDARY_EDGE_RATIO
-    )
+    # structure_inconsistent = (
+    #     clip_top1_confidence > config.CLIP_HIGH_CONFIDENCE_THRESHOLD
+    #     and sam_boundary_ambiguity > config.SAM_BOUNDARY_EDGE_RATIO
+    # )
+    structure_inconsistent = sam_mean_iou < config.SAM_MEAN_IOU_THRESHOLD
+
 
     # Scene consistency score: fraction of 3 relationships that are consistent
     consistent_count = sum([
@@ -371,7 +373,7 @@ def _stub_signals() -> ModelSignals:
     consistent_count = sum([not spatial_sem_bad, not coverage_bad, not structure_bad])
     scene_score = round(consistent_count / 3, 2)
 
-    any_fail = zero_shot_fail or no_mask_fail or low_dino
+    any_fail = clip_fail or no_mask_fail or low_dino
     is_candidate = scene_score < config.SCENE_CONSISTENCY_FAIL_THRESHOLD or any_fail
 
     return ModelSignals(
@@ -398,7 +400,6 @@ def _stub_signals() -> ModelSignals:
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
-
 def run_model_signals(
     image_input: "str | Path | Image.Image",
     stub: Optional[bool] = None,
@@ -431,9 +432,12 @@ def run_model_signals(
         image = image_input.convert("RGB")
 
     # --- CLIP ---
-    top1_conf, entropy, margin, zero_shot_fail, image_emb, top1_label = (
+    top1_conf, entropy, margin, image_emb, top1_label = (
         _compute_clip_signals(image)
     )
+    clip_entropy_fail = entropy > config.CLIP_HIGH_ENTROPY_THRESHOLD
+    clip_margin_fail = margin < config.CLIP_LOW_MARGIN_THRESHOLD
+    clip_fail = clip_entropy_fail or clip_margin_fail
 
     # --- SAM ---
     sam_count, sam_iou, sam_boundary, no_mask_fail = _compute_sam_signals(image)
@@ -456,20 +460,23 @@ def run_model_signals(
         clip_image_emb=image_emb,
         top1_label=top1_label,
         sam_mask_count=sam_count,
+        sam_mean_iou=sam_iou,
         sam_boundary_ambiguity=sam_boundary,
         dino_detection_count=dino_detection_count,
         detected_dino_labels=detected_dino_labels,
         stub=False,
     )
 
-    any_fail = zero_shot_fail or no_mask_fail or low_dino_conf
+    any_fail = clip_fail or no_mask_fail or low_dino_conf
     is_candidate = scene_score < config.SCENE_CONSISTENCY_FAIL_THRESHOLD or any_fail
 
     return ModelSignals(
         clip_top1_confidence=top1_conf,
         clip_entropy=entropy,
         clip_margin=margin,
-        zero_shot_fail=zero_shot_fail,
+        zero_shot_fail=False,         
+        clip_entropy_fail=clip_entropy_fail,
+        clip_margin_fail=clip_margin_fail,
         sam_mask_count=sam_count,
         sam_mean_iou=sam_iou,
         sam_boundary_ambiguity=sam_boundary,
@@ -484,7 +491,6 @@ def run_model_signals(
         scene_consistency_score=scene_score,
         is_failure_candidate=is_candidate,
     )
-
 
 def extend_metadata_with_signals(
     metadata_path: str = "image_metadata.pkl",

@@ -1,4 +1,4 @@
-""" Ollama LLM client for local Llama inference (OpenAI-compatible API)."""
+""" LLM client for local Llama inference (OpenAI-compatible API)."""
 import os
 from openai import OpenAI
 

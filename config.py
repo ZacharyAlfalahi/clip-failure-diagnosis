@@ -50,6 +50,7 @@ SAM_CHECKPOINT_PATH = "./sam_vit_b_01ec64.pth"
 SAM_MODEL_TYPE      = "vit_b"
 # Device for SAM and GroundingDINO: "cpu" | "mps" (Apple Silicon) | "cuda"
 SAM_DEVICE          = "cuda"
+SAM_MEAN_IOU_THRESHOLD = 0.65
 
 # GroundingDINO model configuration (loaded via HuggingFace transformers)
 # Weights (~340 MB) are downloaded automatically from HuggingFace on first use.
@@ -83,10 +84,26 @@ DINO_PROMPT_PHRASES = [
     "background texture or pattern", # LIGHTING_EXTREME — textureless or flat regions
 ]
 
+FAILURE_MODES = [
+    "CROWDING_FAILURE",
+    "SCALE_MISMATCH",
+    "OCCLUSION_FAILURE",
+    "LOW_TEXTURE_REGION",
+    "BOUNDARY_AMBIGUITY",
+    "FINE_GRAINED_CONFUSION",
+    "DISTRIBUTION_SHIFT",
+    "ZERO_SHOT_CONFUSION",
+    "NOVEL_CATEGORY",
+    "LIGHTING_EXTREME",
+]
+
 # Scene consistency thresholds
 SPATIAL_SEMANTIC_THRESHOLD = 0.40     # cosine similarity below this → spatial_semantic_inconsistent
-COVERAGE_DETECTION_RATIO_MAX = 40      # SAM/DINO ratio above this → coverage_detection_inconsistent
+COVERAGE_DETECTION_RATIO_MAX = 10      # SAM/DINO ratio above this → coverage_detection_inconsistent
 CLIP_HIGH_CONFIDENCE_THRESHOLD = 0.70 # used in structure_embedding_consistency check
+
+CLIP_HIGH_ENTROPY_THRESHOLD = 2.1
+CLIP_LOW_MARGIN_THRESHOLD = 0.02
 
 # Failure candidate gate
 SCENE_CONSISTENCY_FAIL_THRESHOLD = 0.67  # score below this → is_failure_candidate

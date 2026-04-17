@@ -19,7 +19,7 @@ Configuration (add to config.py)
     IMAGE_EXTENSIONS  = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff"}
 
 Run with:
-    python batch_pipeline.py
+    python pipeline.py
 """
 
 import json
@@ -40,23 +40,14 @@ from model_runner import run_model_signals
 from rag_tagger import build_prompt, tag_image_audit, validate_llm_output
 from schemas import AllowedTag, EventSummary, NeighbourInfo, TaggingResult
 from retrieval import retrieve_similar_images
-from tag_history_store import (
-    embed_image,
-    load_history,
-    lookup_history,
-    add_to_history,
-    save_history,
-)
+from tag_history_store import embed_image, load_history, save_history
+
 
 METADATA_PATH     = "image_metadata.pkl"
 IMAGE_EXTENSIONS  = getattr(config, "IMAGE_EXTENSIONS", {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff"})
 IMAGE_FOLDER      = getattr(config, "IMAGE_FOLDER",      "images/")
 BATCH_OUTPUT_PATH = getattr(config, "BATCH_OUTPUT_PATH", "batch_results.json")
 
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
@@ -67,7 +58,6 @@ def _make_event_id(index: int) -> str:
 
 
 def _compute_features(img_data: dict) -> dict:
-    """ Compute features from raw metadata (detections list + metadata)."""
     detections = img_data.get("detections", [])
     object_count = len(detections)
     labels = [d.get("label", "") for d in detections]
@@ -92,11 +82,9 @@ def _build_query_event(
     query_image_path: str,
     img_data: dict | None,
 ) -> EventSummary:
-    """ Return an EventSummary for the query image from its own metadata."""
     if img_data:
         return EventSummary.from_image_data(-1, img_data)
 
-    # External image not in the dataset — build a minimal EventSummary
     try:
         from PIL import Image
         img = Image.open(query_image_path)
@@ -120,7 +108,6 @@ def _tag_with_llm(
     neighbours: list,
     max_retries: int = 2,
 ) -> TaggingResult:
-    """Call the LLM tagging pipeline with retries."""
     valid_neighbour_ids = {n.event.image_id for n in neighbours}
     prompt = build_prompt(query_event, neighbours)
 
@@ -143,10 +130,6 @@ def _tag_with_llm(
     )
 
 
-# ---------------------------------------------------------------------------
-# Output record builder
-# ---------------------------------------------------------------------------
-
 def _build_record(
     event_id: str,
     image_path: str,
@@ -156,20 +139,11 @@ def _build_record(
     route: str,
     data_dict: dict | None = None,
 ) -> dict:
-    """
-    Construct a single output record in the canonical JSON format.
-
-    `result` is None when route == 'low_similarity' (no tagging performed).
-    `agent_decision` is intentionally omitted — populated by a separate pipeline.
-    """
-    # --- features from the query image's own metadata (if available) -------
     features = _compute_features(img_data)
 
-    # --- neighbour summaries -----------------------------------------------
     all_items = list((data_dict or {}).values())
     retrieved_neighbours = []
     for n in neighbours:
-        # Look up full metadata for the neighbour to get bounding boxes
         n_img_data = {}
         if n.event.image_id >= 0 and n.event.image_id < len(all_items):
             n_img_data = all_items[n.event.image_id]
@@ -180,7 +154,6 @@ def _build_record(
             "coco_image_id":    n_img_data.get("coco_image_id"),
         })
 
-    # --- tag proposal (only populated when LLM or history ran) -------------
     if result is not None and result.tags:
         tag_proposal = {
             "proposed_tags":      result.tags,
@@ -189,16 +162,15 @@ def _build_record(
                 for eid in (result.evidence_ids or [])
             ],
             "evidence_summary": result.summary,
-            "confidence":       None,   # filled downstream by agent_decision
+            "confidence":       None,
         }
-        tags             = []           # confirmed tags remain empty until reviewed
+        tags             = []
         annotation_state = "pending_review"
     else:
         tag_proposal     = None
         tags             = []
         annotation_state = "human_review"
 
-    # history hits are already confirmed — mark accordingly
     if route == "history":
         tags             = result.tags if result else []
         tag_proposal     = None
@@ -207,7 +179,6 @@ def _build_record(
     return {
         "event_id":    event_id,
         "image_path":  image_path,
-        # coco_image_id kept null unless your metadata provides it
         "coco_image_id": img_data.get("coco_image_id", None),
         "features":    features,
         "annotation_state": annotation_state,
@@ -224,32 +195,15 @@ def _build_record(
             "history_cos_sim": getattr(result, "history_cos_sim", None) if route == "history" else None,
             "history_source":  getattr(result, "history_image_path", None) if route == "history" else None,
         },
-        # agent_decision is populated by a separate downstream pipeline
         "agent_decision": None,
     }
 
 
-# ---------------------------------------------------------------------------
-# Phase 3: Failure candidate helpers
-# ---------------------------------------------------------------------------
-
 def _compute_severity(signals) -> str:
-    """
-    Classify the severity of a failure candidate from its ModelSignals.
-
-    Rules (evaluated top-to-bottom; first match wins):
-      critical   — >= SEVERITY_CRITICAL_MIN_FLAGS individual failure flags set,
-                   OR scene_consistency_score == SEVERITY_CRITICAL_SCORE (0.0)
-      moderate   — exactly 1 failure flag set,
-                   OR scene_consistency_score == SEVERITY_MODERATE_SCORE (0.33)
-      borderline — no failure flags but scene_consistency_score == SEVERITY_BORDERLINE_SCORE (0.67)
-
-    All thresholds are read from config.
-    """
     flag_count = sum([
-        bool(signals.zero_shot_fail),
-        bool(signals.no_mask_fail),
-        bool(signals.low_detection_confidence),
+    bool(signals.clip_entropy_fail or signals.clip_margin_fail),
+    bool(signals.no_mask_fail),
+    bool(signals.low_detection_confidence),
     ])
     score = signals.scene_consistency_score
 
@@ -268,25 +222,13 @@ def _run_audit_path(
     success_index,
     success_meta: list,
 ) -> dict:
-    """
-    Run contrastive retrieval and the audit RAG tagger for a failure candidate.
-
-    Uses the image's CLIP embedding stored in model_signals (not re-computed here
-    because model_runner already produced it) — falls back to a zero vector when
-    the embedding is unavailable (e.g. stub mode).
-
-    Returns a dict ready to be stored under the record's 'failure_audit' key.
-    """
     import numpy as np
 
-    # Retrieve from both audit indexes using the CLIP image embedding.
-    # In stub mode there is no real embedding; we use a zero vector so the
-    # retrieval still runs without crashing (scores will be near-zero).
     raw_emb = signals_dict.get("_clip_image_embedding")
     if raw_emb is not None:
         query_emb = np.array(raw_emb, dtype=np.float32)
     else:
-        dim = 512  # ViT-B/32 default
+        dim = 512
         query_emb = np.zeros(dim, dtype=np.float32)
 
     neighbors = contrastive_retrieval(
@@ -308,10 +250,6 @@ def _run_audit_path(
     }
 
 
-# ---------------------------------------------------------------------------
-# Image discovery
-# ---------------------------------------------------------------------------
-
 def discover_images(folder: str, extensions: set) -> list[Path]:
     root = Path(folder)
     if not root.exists():
@@ -322,10 +260,6 @@ def discover_images(folder: str, extensions: set) -> list[Path]:
     )
 
 
-# ---------------------------------------------------------------------------
-# Single image — uses injected artefacts
-# ---------------------------------------------------------------------------
-
 def tag_single_image(
     image_path: str,
     model,
@@ -335,18 +269,8 @@ def tag_single_image(
     history_meta: list,
     img_data: dict | None = None,
 ) -> tuple[TaggingResult | None, str, list[NeighbourInfo]]:
-    """
-    Tag one image.
-
-    Returns (result, route, neighbours) where:
-      - result    : TaggingResult or None (when route == 'low_similarity')
-      - route     : 'history' | 'llm' | 'low_similarity'
-      - neighbours: list of NeighbourInfo retrieved from FAISS
-    """
-    # 1. Embed (image-only)
     emb = embed_image(image_path, model)
 
-    # 2. History check — skip self-matches
     history_match = lookup_history(emb, history_index, history_meta, query_image_path=image_path)
     if history_match is not None:
         cos_sim = history_match["cos_sim"]
@@ -358,12 +282,10 @@ def tag_single_image(
                 f"Tags inherited from '{history_match['image_path']}'."
             ),
         )
-        # Attach cos_sim as extra metadata so convert.py can use it
         result.history_cos_sim = cos_sim
         result.history_image_path = history_match["image_path"]
         return result, "history", []
 
-    # 3. FAISS neighbour retrieval
     _, retrieved_items, distances = retrieve_similar_images(
         image_path, model, faiss_index, data_dict, top_k=config.TOP_K
     )
@@ -382,19 +304,13 @@ def tag_single_image(
 
     top_score = neighbours[0].similarity_score
 
-    # 4. High-similarity → LLM tagging
     if top_score >= config.THRESHOLD:
         query_event = _build_query_event(image_path, img_data)
         result = _tag_with_llm(query_event, neighbours)
         return result, "llm", neighbours
 
-    # 5. Low-similarity → store neighbours only, no tagging
     return None, "low_similarity", neighbours
 
-
-# ---------------------------------------------------------------------------
-# Batch runner
-# ---------------------------------------------------------------------------
 
 def run_batch() -> dict:
     images = discover_images(IMAGE_FOLDER, IMAGE_EXTENSIONS)
@@ -411,7 +327,6 @@ def run_batch() -> dict:
         print("[Batch] Nothing to do.")
         return {"summary": {}, "results": []}
 
-    # Load everything once
     print("[Batch] Loading CLIP model...")
     model = load_clip_model()
 
@@ -425,17 +340,13 @@ def run_batch() -> dict:
     print("[Batch] Loading tag history...")
     history_index, history_meta = load_history()
 
-    # Phase 3: load failure/success audit indexes (start empty if not yet built)
     print("[Batch] Loading audit indexes...")
     failure_index, failure_meta = load_audit_index(config.FAILURE_INDEX_PATH)
     success_index, success_meta = load_audit_index(config.SUCCESS_INDEX_PATH)
 
     all_items = list(data_dict.values())
-
-    # Pre-index metadata by image path for O(1) lookups
     path_to_meta = {v.get("image_path", ""): v for v in all_items}
 
-    # Counters
     succeeded = failed = history_hits = llm_hits = low_sim_hits = 0
     failure_candidates = 0
     results = []
@@ -445,20 +356,14 @@ def run_batch() -> dict:
         event_id = _make_event_id(i - 1)
         print(f"\n[{i}/{total}] {path_str}  ({event_id})")
 
-        # Best-effort: find this image's own metadata entry
         img_data = path_to_meta.get(path_str, {})
 
         try:
-            # ------------------------------------------------------------------
-            # Phase 3 — Step 0: model signal extraction & failure candidate check
-            # This runs first, before any existing routing logic.
-            # ------------------------------------------------------------------
             signals = run_model_signals(path_str)
             signals_dict = signals.to_dict()
             is_candidate = signals.is_failure_candidate
 
             if is_candidate:
-                # ---- Failure auditing path ----
                 failure_candidates += 1
                 severity = _compute_severity(signals)
                 print(f"  [FAILURE CANDIDATE] severity={severity}  "
@@ -471,73 +376,40 @@ def run_batch() -> dict:
                     success_index, success_meta,
                 )
 
-                # Build a standard record shell (no tag_proposal for audit path)
                 record = _build_record(
                     event_id=event_id,
                     image_path=path_str,
                     img_data=img_data,
-                    neighbours=[],          # no standard neighbours on this path
+                    neighbours=[],
                     result=None,
                     route="failure_audit",
                     data_dict=data_dict,
                 )
-                # Override annotation_state; the agent controller will refine it
                 record["annotation_state"] = "failure_candidate"
-
-                # Attach audit payload — consumed by the agent controller
                 record["failure_audit"] = {
                     "is_failure_candidate": True,
                     "severity":             severity,
                     "model_signals":        signals_dict,
-                    **audit_fields,         # failure_neighbors, success_neighbors, audit_result
+                    **audit_fields,
                 }
 
             else:
-                # ---- Original pipeline path (unchanged) ----
-                record_failure_audit = {
-                    "is_failure_candidate": False,
-                    "severity":             None,
-                    "model_signals":        signals_dict,
-                    "audit_result":         None,
-                }
-
-                result, route, neighbours = tag_single_image(
-                    path_str, model, faiss_index, data_dict,
-                    history_index, history_meta,
-                    img_data=img_data,
-                )
-
-                # Update history for successfully tagged images
-                if result is not None and result.tags:
-                    emb = embed_image(path_str, model)
-                    history_index, history_meta = add_to_history(
-                        emb, path_str,
-                        result.tags, result.evidence_ids, result.summary,
-                        history_index, history_meta,
-                    )
-
-                # Logging
-                top = neighbours[0].similarity_score if neighbours else 0.0
-                if route == "history":
-                    history_hits += 1
-                    print(f"  [HISTORY] {result.tags}")
-                elif route == "llm":
-                    llm_hits += 1
-                    print(f"  [LLM] top_score={top:.4f} {result.tags}")
-                else:
-                    low_sim_hits += 1
-                    print(f"  [LOW SIM] top_score={top:.4f} — stored neighbours only")
-
+                print(f"[NO FAILURE] scene_consistency_score={signals.scene_consistency_score}")
                 record = _build_record(
                     event_id=event_id,
                     image_path=path_str,
                     img_data=img_data,
-                    neighbours=neighbours,
-                    result=result,
-                    route=route,
+                    neighbours=[],
+                    result=None,
+                    route="no_failure_detected",
                     data_dict=data_dict,
                 )
-                record["failure_audit"] = record_failure_audit
+                record["failure_audit"] = {
+                    "is_failure_candidate": False,
+                    "severity": None,
+                    "model_signals": signals_dict,
+                    "audit_result": None,
+                }
 
             results.append(record)
             succeeded += 1
@@ -552,7 +424,6 @@ def run_batch() -> dict:
             })
             failed += 1
 
-    # Save history once after the whole batch
     if history_index is not None:
         print(f"\n[Batch] Saving history store ({history_index.ntotal} total entries)...")
         save_history(history_index, history_meta)
@@ -573,10 +444,6 @@ def run_batch() -> dict:
 
     return {"summary": summary, "results": results}
 
-
-# ---------------------------------------------------------------------------
-# Export + entry point
-# ---------------------------------------------------------------------------
 
 def export_batch_result(batch: dict) -> None:
     with open(BATCH_OUTPUT_PATH, "w") as f:
