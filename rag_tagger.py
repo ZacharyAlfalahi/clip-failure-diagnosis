@@ -122,7 +122,7 @@ def validate_llm_output(raw_text, valid_neighbour_ids):
     )
 
 
-def tag_image(query_image_path, top_k=5, model="llama3.2", max_retries=2):
+def tag_image(query_image_path, top_k=5, model=config.LLM_MODEL_NAME, max_retries=2):
     """
     End-to-end RAG tagging pipeline for a single query image.
 
