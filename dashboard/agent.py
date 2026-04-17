@@ -1,12 +1,24 @@
-""" Agent decision module — 3-stage pipeline routing with confidence computation.
+"""
+Agent decision module — routing pipeline with confidence computation.
 
-Pipeline stages:
+Existing pipeline stages (non-failure-candidate events):
   1. Quality Gate — checks resolution + detection coverage
   2. Duplication Check — flags near-duplicates and rare cases
   3. Tag Trust — evaluates LLM confidence + tag agreement
+
+Phase 3 extension (failure candidate events — run instead of the above):
+  Stage 1 — Auto-accept : high confidence + all failure modes known in library
+  Stage 2 — Human review: moderate confidence or any unknown failure mode
+  Stage 3 — Novel pool  : low confidence + no near match in library
 """
 
 from __future__ import annotations
+
+import json
+import os
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
 
 from dashboard.config import (
     DUPLICATE_THRESHOLD,
@@ -20,6 +32,10 @@ from dashboard.config import (
     TAG_CONFIDENCE_HIGH,
     TAG_CONFIDENCE_LOW,
 )
+
+# Root config holds pipeline thresholds (not dashboard visual config)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import config as root_config
 
 # ---- Weights for confidence computation ----
 # LLM confidence = weighted combination of retrieval similarity and tag agreement
@@ -311,11 +327,19 @@ def run_agent_pipeline(
     proposed_tags: list[str],
     neighbour_tag_data: list[dict],
     cluster_id: str | None = None,
+    failure_audit: dict | None = None,
 ) -> dict:
-    """ Run the complete 3-stage agent pipeline and return the full decision dict.
-
-    This is the single entry point for both mock and real pipelines.
     """
+    Run the agent pipeline and return the full decision dict.
+
+    If ``failure_audit`` is provided and ``failure_audit["is_failure_candidate"]``
+    is True, the event is routed through the Phase 3 failure audit agent instead
+    of the existing 3-stage logic. Non-candidate events are unaffected.
+    """
+    if failure_audit and failure_audit.get("is_failure_candidate"):
+        return run_failure_audit_agent(failure_audit)
+
+    # ---- Existing pipeline (unchanged) ----
     # Stage 1: Quality Gate
     passed, reason = run_quality_gate(quality_metrics, features)
     quality_result = {
@@ -354,4 +378,275 @@ def run_agent_pipeline(
         "tag_trust": tag_trust_result,
         "annotation_state": state,
         "llm_confidence": llm_confidence,
+    }
+
+
+# =============================================================================
+# Phase 3: Failure Library, Novel Pool, and audit agent routing
+# =============================================================================
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+
+
+# ---------------------------------------------------------------------------
+# Failure Library I/O
+# ---------------------------------------------------------------------------
+
+def load_failure_library() -> list:
+    """
+    Load the confirmed failure pattern library from disk.
+
+    Each entry is a dict with keys: image_id, failure_modes,
+    scene_consistency_score, confirmed, schema_version, added_at.
+
+    Returns an empty list if the file does not exist yet.
+    """
+    path = root_config.FAILURE_LIBRARY_PATH
+    if not os.path.exists(path):
+        return []
+    with open(path, "r") as f:
+        return json.load(f)
+
+
+def save_failure_library(library: list) -> None:
+    """Persist the failure library to disk."""
+    with open(root_config.FAILURE_LIBRARY_PATH, "w") as f:
+        json.dump(library, f, indent=2)
+
+
+def _write_to_failure_library(failure_audit: dict, library: list) -> None:
+    """
+    Append a confirmed failure candidate to the in-memory library and save.
+
+    Mutates ``library`` in place, then writes to disk.
+    """
+    audit_result = failure_audit.get("audit_result") or {}
+    signals = failure_audit.get("model_signals") or {}
+    entry = {
+        "image_id":               failure_audit.get("image_id", "unknown"),
+        "failure_modes":          audit_result.get("failure_modes", []),
+        "scene_consistency_score": signals.get("scene_consistency_score", None),
+        "severity":               failure_audit.get("severity"),
+        "confirmed":              True,
+        "schema_version":         root_config.AUDIT_SCHEMA_VERSION,
+        "added_at":               _now_iso(),
+    }
+    library.append(entry)
+    save_failure_library(library)
+
+
+# ---------------------------------------------------------------------------
+# Novel Pool I/O
+# ---------------------------------------------------------------------------
+
+def load_novel_pool() -> list:
+    """
+    Load the novel failure pool from disk.
+
+    Returns an empty list if the file does not exist yet.
+    """
+    path = root_config.NOVEL_POOL_PATH
+    if not os.path.exists(path):
+        return []
+    with open(path, "r") as f:
+        return json.load(f)
+
+
+def _write_to_novel_pool(failure_audit: dict) -> None:
+    """Append a novel failure candidate to the pool file."""
+    pool = load_novel_pool()
+    audit_result = failure_audit.get("audit_result") or {}
+    signals = failure_audit.get("model_signals") or {}
+    entry = {
+        "image_id":               failure_audit.get("image_id", "unknown"),
+        "failure_modes":          audit_result.get("failure_modes", []),
+        "scene_consistency_score": signals.get("scene_consistency_score", None),
+        "severity":               failure_audit.get("severity"),
+        "causal_explanation":     audit_result.get("causal_explanation", ""),
+        "confidence":             audit_result.get("confidence", 0.0),
+        "schema_version":         root_config.AUDIT_SCHEMA_VERSION,
+        "added_at":               _now_iso(),
+    }
+    pool.append(entry)
+    with open(root_config.NOVEL_POOL_PATH, "w") as f:
+        json.dump(pool, f, indent=2)
+
+
+# ---------------------------------------------------------------------------
+# Library query helpers
+# ---------------------------------------------------------------------------
+
+def _failure_mode_known(mode: str, library: list) -> bool:
+    """Return True if any confirmed library entry lists this failure mode."""
+    return any(
+        entry.get("confirmed") and mode in entry.get("failure_modes", [])
+        for entry in library
+    )
+
+
+def _has_near_match(failure_modes: list, score: float, library: list) -> bool:
+    """
+    Return True if any library entry has a scene_consistency_score within
+    NOVEL_SCORE_TOLERANCE of ``score`` AND at least one overlapping failure mode.
+
+    Used to decide between the novel pool and the human review queue when
+    confidence is below AUDIT_REVIEW_CONFIDENCE_MIN.
+    """
+    tol = root_config.NOVEL_SCORE_TOLERANCE
+    query_modes = set(failure_modes)
+    for entry in library:
+        entry_score = entry.get("scene_consistency_score")
+        if entry_score is None:
+            continue
+        if abs(entry_score - score) <= tol:
+            entry_modes = set(entry.get("failure_modes", []))
+            if query_modes & entry_modes:   # at least one overlapping mode
+                return True
+    return False
+
+
+# ---------------------------------------------------------------------------
+# 3-stage failure audit agent
+# ---------------------------------------------------------------------------
+
+def run_failure_audit_agent(failure_audit: dict) -> dict:
+    """
+    Route a failure candidate through the three-stage audit agent.
+
+    Stage 1 — Auto-accept
+        RAG confidence > AUDIT_AUTO_ACCEPT_CONFIDENCE
+        AND all failure modes are confirmed patterns in the Failure Library.
+        → Write to Failure Library. disposition='auto_accepted'.
+
+    Stage 2 — Human review queue
+        RAG confidence in [AUDIT_REVIEW_CONFIDENCE_MIN, AUDIT_AUTO_ACCEPT_CONFIDENCE]
+        OR any failure mode has never been seen in the Failure Library.
+        → requires_review=True. disposition='pending_review'.
+
+    Stage 3 — Novel failure pool
+        RAG confidence < AUDIT_REVIEW_CONFIDENCE_MIN
+        AND no Failure Library entry has a scene_consistency_score within
+        NOVEL_SCORE_TOLERANCE of this image's score with matching failure modes.
+        → is_novel=True. disposition='novel_pool'. Written to novel pool file.
+
+    Fallback (confidence < review threshold but a near match exists, all modes
+    known) → disposition='pending_review' for conservative human oversight.
+
+    All thresholds are loaded from root config.
+
+    Parameters
+    ----------
+    failure_audit : dict
+        The 'failure_audit' block attached to a pipeline record by pipeline.py.
+        Must contain 'audit_result', 'model_signals', 'severity'.
+
+    Returns
+    -------
+    dict
+        Keys: decision, disposition, confidence, requires_review, is_novel,
+              reasoning, annotation_state.
+    """
+    audit_result = failure_audit.get("audit_result") or {}
+    signals = failure_audit.get("model_signals") or {}
+    severity = failure_audit.get("severity", "unknown")
+
+    # If the RAG tagger itself failed, route conservatively to human review
+    if audit_result.get("rag_failed") or not audit_result:
+        return {
+            "decision":         "send_to_review",
+            "disposition":      "pending_review",
+            "confidence":       0.0,
+            "requires_review":  True,
+            "is_novel":         False,
+            "reasoning":        "RAG tagger failed to produce a valid diagnosis. "
+                                "Routed to human review for manual assessment.",
+            "annotation_state": "human_review",
+            "severity":         severity,
+        }
+
+    confidence = float(audit_result.get("confidence", 0.0))
+    failure_modes = audit_result.get("failure_modes", [])
+    score = float(signals.get("scene_consistency_score", 0.0))
+
+    auto_thresh   = root_config.AUDIT_AUTO_ACCEPT_CONFIDENCE
+    review_thresh = root_config.AUDIT_REVIEW_CONFIDENCE_MIN
+
+    library = load_failure_library()
+    all_modes_known = bool(failure_modes) and all(
+        _failure_mode_known(m, library) for m in failure_modes
+    )
+    any_mode_unknown = not all_modes_known
+
+    # ---- Stage 1: Auto-accept ----
+    if confidence > auto_thresh and all_modes_known:
+        _write_to_failure_library(failure_audit, library)
+        return {
+            "decision":         "auto_accept",
+            "disposition":      "auto_accepted",
+            "confidence":       round(confidence, 4),
+            "requires_review":  False,
+            "is_novel":         False,
+            "reasoning":        (
+                f"High RAG confidence ({confidence:.2f}) and all failure modes "
+                f"({failure_modes}) are confirmed patterns in the Failure Library. "
+                "Record written to library."
+            ),
+            "annotation_state": "auto_accepted",
+            "severity":         severity,
+        }
+
+    # ---- Stage 2: Human review queue ----
+    in_review_band = review_thresh <= confidence <= auto_thresh
+    if in_review_band or any_mode_unknown:
+        reasons = []
+        if in_review_band:
+            reasons.append(f"confidence {confidence:.2f} is in review band [{review_thresh}, {auto_thresh}]")
+        if any_mode_unknown:
+            unknown = [m for m in failure_modes if not _failure_mode_known(m, library)]
+            reasons.append(f"unseen failure mode(s): {unknown}")
+        return {
+            "decision":         "send_to_review",
+            "disposition":      "pending_review",
+            "confidence":       round(confidence, 4),
+            "requires_review":  True,
+            "is_novel":         False,
+            "reasoning":        "Routed to human review queue: " + "; ".join(reasons) + ".",
+            "annotation_state": "human_review",
+            "severity":         severity,
+        }
+
+    # ---- Stage 3: Novel failure pool ----
+    has_near = _has_near_match(failure_modes, score, library)
+    if confidence < review_thresh and not has_near:
+        _write_to_novel_pool(failure_audit)
+        return {
+            "decision":         "novel_pool",
+            "disposition":      "novel_pool",
+            "confidence":       round(confidence, 4),
+            "requires_review":  False,
+            "is_novel":         True,
+            "reasoning":        (
+                f"Low RAG confidence ({confidence:.2f}) and no Failure Library entry "
+                f"has a scene_consistency_score within {root_config.NOVEL_SCORE_TOLERANCE} "
+                f"of {score} with overlapping failure modes {failure_modes}. "
+                "Stored in novel failure pool."
+            ),
+            "annotation_state": "novel_pool",
+            "severity":         severity,
+        }
+
+    # ---- Fallback: low confidence but near match exists ----
+    return {
+        "decision":         "send_to_review",
+        "disposition":      "pending_review",
+        "confidence":       round(confidence, 4),
+        "requires_review":  True,
+        "is_novel":         False,
+        "reasoning":        (
+            f"Low confidence ({confidence:.2f}) but a near match exists in the "
+            "Failure Library. Routed to human review for confirmation."
+        ),
+        "annotation_state": "human_review",
+        "severity":         severity,
     }

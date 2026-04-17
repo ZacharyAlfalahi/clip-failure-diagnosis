@@ -30,7 +30,14 @@ from pathlib import Path
 
 import config
 import llm_client
-from faiss_clip_indexer import load_faiss_index, load_clip_model
+from faiss_clip_indexer import (
+    load_faiss_index,
+    load_clip_model,
+    load_audit_index,
+    contrastive_retrieval,
+)
+from model_runner import run_model_signals
+from rag_tagger import build_prompt, tag_image_audit, validate_llm_output
 from schemas import AllowedTag, EventSummary, NeighbourInfo, TaggingResult
 from retrieval import retrieve_similar_images
 from tag_history_store import (
@@ -40,7 +47,6 @@ from tag_history_store import (
     add_to_history,
     save_history,
 )
-from rag_tagger import build_prompt, validate_llm_output
 
 METADATA_PATH     = "image_metadata.pkl"
 IMAGE_EXTENSIONS  = getattr(config, "IMAGE_EXTENSIONS", {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff"})
@@ -224,6 +230,85 @@ def _build_record(
 
 
 # ---------------------------------------------------------------------------
+# Phase 3: Failure candidate helpers
+# ---------------------------------------------------------------------------
+
+def _compute_severity(signals) -> str:
+    """
+    Classify the severity of a failure candidate from its ModelSignals.
+
+    Rules (evaluated top-to-bottom; first match wins):
+      critical   — >= SEVERITY_CRITICAL_MIN_FLAGS individual failure flags set,
+                   OR scene_consistency_score == SEVERITY_CRITICAL_SCORE (0.0)
+      moderate   — exactly 1 failure flag set,
+                   OR scene_consistency_score == SEVERITY_MODERATE_SCORE (0.33)
+      borderline — no failure flags but scene_consistency_score == SEVERITY_BORDERLINE_SCORE (0.67)
+
+    All thresholds are read from config.
+    """
+    flag_count = sum([
+        bool(signals.zero_shot_fail),
+        bool(signals.no_mask_fail),
+        bool(signals.low_detection_confidence),
+    ])
+    score = signals.scene_consistency_score
+
+    if flag_count >= config.SEVERITY_CRITICAL_MIN_FLAGS or score == config.SEVERITY_CRITICAL_SCORE:
+        return "critical"
+    if flag_count == 1 or score == config.SEVERITY_MODERATE_SCORE:
+        return "moderate"
+    return "borderline"
+
+
+def _run_audit_path(
+    signals_dict: dict,
+    model,
+    failure_index,
+    failure_meta: list,
+    success_index,
+    success_meta: list,
+) -> dict:
+    """
+    Run contrastive retrieval and the audit RAG tagger for a failure candidate.
+
+    Uses the image's CLIP embedding stored in model_signals (not re-computed here
+    because model_runner already produced it) — falls back to a zero vector when
+    the embedding is unavailable (e.g. stub mode).
+
+    Returns a dict ready to be stored under the record's 'failure_audit' key.
+    """
+    import numpy as np
+
+    # Retrieve from both audit indexes using the CLIP image embedding.
+    # In stub mode there is no real embedding; we use a zero vector so the
+    # retrieval still runs without crashing (scores will be near-zero).
+    raw_emb = signals_dict.get("_clip_image_embedding")
+    if raw_emb is not None:
+        query_emb = np.array(raw_emb, dtype=np.float32)
+    else:
+        dim = 512  # ViT-B/32 default
+        query_emb = np.zeros(dim, dtype=np.float32)
+
+    neighbors = contrastive_retrieval(
+        query_emb,
+        failure_index, failure_meta,
+        success_index, success_meta,
+    )
+
+    audit_result = tag_image_audit(
+        model_signals=signals_dict,
+        failure_neighbors=neighbors["failure_neighbors"],
+        success_neighbors=neighbors["success_neighbors"],
+    )
+
+    return {
+        "failure_neighbors": neighbors["failure_neighbors"],
+        "success_neighbors": neighbors["success_neighbors"],
+        "audit_result": audit_result.to_dict(),
+    }
+
+
+# ---------------------------------------------------------------------------
 # Image discovery
 # ---------------------------------------------------------------------------
 
@@ -340,6 +425,11 @@ def run_batch() -> dict:
     print("[Batch] Loading tag history...")
     history_index, history_meta = load_history()
 
+    # Phase 3: load failure/success audit indexes (start empty if not yet built)
+    print("[Batch] Loading audit indexes...")
+    failure_index, failure_meta = load_audit_index(config.FAILURE_INDEX_PATH)
+    success_index, success_meta = load_audit_index(config.SUCCESS_INDEX_PATH)
+
     all_items = list(data_dict.values())
 
     # Pre-index metadata by image path for O(1) lookups
@@ -347,7 +437,8 @@ def run_batch() -> dict:
 
     # Counters
     succeeded = failed = history_hits = llm_hits = low_sim_hits = 0
-    results   = []
+    failure_candidates = 0
+    results = []
 
     for i, img_path in enumerate(images, start=1):
         path_str = str(img_path)
@@ -358,41 +449,96 @@ def run_batch() -> dict:
         img_data = path_to_meta.get(path_str, {})
 
         try:
-            result, route, neighbours = tag_single_image(
-                path_str, model, faiss_index, data_dict, history_index, history_meta,
-                img_data=img_data,
-            )
+            # ------------------------------------------------------------------
+            # Phase 3 — Step 0: model signal extraction & failure candidate check
+            # This runs first, before any existing routing logic.
+            # ------------------------------------------------------------------
+            signals = run_model_signals(path_str)
+            signals_dict = signals.to_dict()
+            is_candidate = signals.is_failure_candidate
 
-            # Update history in memory for successfully tagged images
-            if result is not None and result.tags:
-                emb = embed_image(path_str, model)
-                history_index, history_meta = add_to_history(
-                    emb, path_str,
-                    result.tags, result.evidence_ids, result.summary,
-                    history_index, history_meta,
+            if is_candidate:
+                # ---- Failure auditing path ----
+                failure_candidates += 1
+                severity = _compute_severity(signals)
+                print(f"  [FAILURE CANDIDATE] severity={severity}  "
+                      f"score={signals.scene_consistency_score}")
+
+                audit_fields = _run_audit_path(
+                    signals_dict,
+                    model,
+                    failure_index, failure_meta,
+                    success_index, success_meta,
                 )
 
-            # Logging
-            top = neighbours[0].similarity_score if neighbours else 0.0
-            if route == "history":
-                history_hits += 1
-                print(f"  [HISTORY] {result.tags}")
-            elif route == "llm":
-                llm_hits += 1
-                print(f"  [LLM] top_score={top:.4f} {result.tags}")
-            else:
-                low_sim_hits += 1
-                print(f"  [LOW SIM] top_score={top:.4f} — stored neighbours only")
+                # Build a standard record shell (no tag_proposal for audit path)
+                record = _build_record(
+                    event_id=event_id,
+                    image_path=path_str,
+                    img_data=img_data,
+                    neighbours=[],          # no standard neighbours on this path
+                    result=None,
+                    route="failure_audit",
+                    data_dict=data_dict,
+                )
+                # Override annotation_state; the agent controller will refine it
+                record["annotation_state"] = "failure_candidate"
 
-            record = _build_record(
-                event_id=event_id,
-                image_path=path_str,
-                img_data=img_data,
-                neighbours=neighbours,
-                result=result,
-                route=route,
-                data_dict=data_dict,
-            )
+                # Attach audit payload — consumed by the agent controller
+                record["failure_audit"] = {
+                    "is_failure_candidate": True,
+                    "severity":             severity,
+                    "model_signals":        signals_dict,
+                    **audit_fields,         # failure_neighbors, success_neighbors, audit_result
+                }
+
+            else:
+                # ---- Original pipeline path (unchanged) ----
+                record_failure_audit = {
+                    "is_failure_candidate": False,
+                    "severity":             None,
+                    "model_signals":        signals_dict,
+                    "audit_result":         None,
+                }
+
+                result, route, neighbours = tag_single_image(
+                    path_str, model, faiss_index, data_dict,
+                    history_index, history_meta,
+                    img_data=img_data,
+                )
+
+                # Update history for successfully tagged images
+                if result is not None and result.tags:
+                    emb = embed_image(path_str, model)
+                    history_index, history_meta = add_to_history(
+                        emb, path_str,
+                        result.tags, result.evidence_ids, result.summary,
+                        history_index, history_meta,
+                    )
+
+                # Logging
+                top = neighbours[0].similarity_score if neighbours else 0.0
+                if route == "history":
+                    history_hits += 1
+                    print(f"  [HISTORY] {result.tags}")
+                elif route == "llm":
+                    llm_hits += 1
+                    print(f"  [LLM] top_score={top:.4f} {result.tags}")
+                else:
+                    low_sim_hits += 1
+                    print(f"  [LOW SIM] top_score={top:.4f} — stored neighbours only")
+
+                record = _build_record(
+                    event_id=event_id,
+                    image_path=path_str,
+                    img_data=img_data,
+                    neighbours=neighbours,
+                    result=result,
+                    route=route,
+                    data_dict=data_dict,
+                )
+                record["failure_audit"] = record_failure_audit
+
             results.append(record)
             succeeded += 1
 
@@ -412,12 +558,13 @@ def run_batch() -> dict:
         save_history(history_index, history_meta)
 
     summary = {
-        "total":           total,
-        "succeeded":       succeeded,
-        "failed":          failed,
-        "history_hits":    history_hits,
-        "llm_tagged":      llm_hits,
-        "low_similarity":  low_sim_hits,
+        "total":              total,
+        "succeeded":          succeeded,
+        "failed":             failed,
+        "failure_candidates": failure_candidates,
+        "history_hits":       history_hits,
+        "llm_tagged":         llm_hits,
+        "low_similarity":     low_sim_hits,
     }
 
     print("\n=== Batch Summary ===")
