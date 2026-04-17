@@ -2,7 +2,7 @@
 import os
 from openai import OpenAI
 
-DEFAULT_MODEL = "llama-3.2-3b-preview"
+DEFAULT_MODEL = "llama-3.1-8b-instant"
 
 def _get_client():
     return OpenAI(
