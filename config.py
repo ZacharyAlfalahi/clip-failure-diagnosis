@@ -3,6 +3,11 @@ SAMPLE_SIZE = 1000  # images downloaded/indexed for retrieval
 QUERY_SIZE = 100    # images actually processed through pipeline
 MODEL_NAME = "clip-ViT-B-32"
 
+# Pipeline I/O
+IMAGE_FOLDER = "images/"
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff"}
+BATCH_OUTPUT_PATH = "batch_results.json"
+
 # Config for clip embeddings and faiss indexing
 
 INDEX_PATH = "./vector.index"     # where FAISS index will be saved
@@ -13,7 +18,7 @@ QUERY_IMAGE_PATH = "./images/" #sample image path for testing
 
 # similarity threshold
 THRESHOLD = 0.70
-LLM_MODEL_NAME = "llama3.2"
+LLM_MODEL_NAME = "llama-3.3-70b-versatile"
 TAGS_OUTPUT_PATH = "tags.json"
 
 # Historical retrieval
@@ -37,6 +42,15 @@ SEVERITY_ESCALATION_THRESHOLD = 0.70  # severity above this escalates to human r
 # ---------------------------------------------------------------------------
 SAM_CHECKPOINT = "sam_vit_h_4b8939.pth"
 SAM_MODEL_TYPE = "vit_h"
+
+# ---------------------------------------------------------------------------
+# GroundingDINO config
+# ---------------------------------------------------------------------------
+DINO_CONFIG_PATH = "groundingdino/config/GroundingDINO_SwinT_OGC.py"
+DINO_CHECKPOINT_PATH = "groundingdino_swint_ogc.pth"
+DINO_BOX_THRESHOLD = 0.3
+DINO_TEXT_THRESHOLD = 0.25
+DINO_TEXT_PROMPT = "object"
 
 # ---------------------------------------------------------------------------
 # Signal extraction parameters

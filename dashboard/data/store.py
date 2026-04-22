@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import logging
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
 from dashboard.data.schemas import Event, ReviewAction
+
+logger = logging.getLogger(__name__)
 
 
 class EventStore:
@@ -110,10 +113,75 @@ class EventStore:
         event.provenance.original_tags = original_tags
         event.provenance.notes = notes
 
+        # Feed reviewer decision back into the FAISS failure/success pools
+        self._update_failure_pool(event, action, final_tags)
+
         if persist:
             self._save_events()
             self._save_actions()
         return review
+
+    def _update_failure_pool(self, event: Event, action: str, final_tags: list[str]) -> None:
+        """ Add confirmed failures/successes back into the FAISS pools.
+
+        Called after every human review so the failure library learns over time:
+        - approved failure event  → add to failure pool with confirmed tags
+        - discarded failure event → add to success pool (false alarm)
+        """
+        # Only act when the event has model signals (audit pipeline output)
+        if event.model_signals is None:
+            return
+
+        try:
+            import numpy as np
+            import faiss as faiss_lib
+            from indexing.faiss_clip_indexer import load_clip_model
+            from stores.tag_history_store import embed_image
+            from stores.failure_history_store import (
+                load_failure_history,
+                save_failure_history,
+                add_failure,
+                add_success,
+            )
+
+            # Resolve the local image path from the event
+            image_path = event.image_path
+            if image_path.startswith("http"):
+                # Dashboard uses COCO URLs — cannot embed without the local file
+                return
+
+            clip_model = load_clip_model()
+            emb = embed_image(image_path, clip_model)
+
+            failure_index, failure_meta, success_index, success_meta = load_failure_history()
+
+            signals = event.model_signals.model_dump(exclude_none=True)
+
+            if action == "approved" and final_tags:
+                # Confirmed failure — add to failure pool
+                severity = (
+                    event.failure_diagnosis.severity
+                    if event.failure_diagnosis else 0.5
+                )
+                failure_index, failure_meta = add_failure(
+                    emb, image_path, final_tags, severity, signals,
+                    failure_index, failure_meta,
+                )
+                logger.info(
+                    "Confirmed failure added to pool: %s tags=%s", image_path, final_tags
+                )
+            elif action == "discarded":
+                # False alarm — add to success pool
+                success_index, success_meta = add_success(
+                    emb, image_path, signals, success_index, success_meta,
+                )
+                logger.info("Discarded event added to success pool: %s", image_path)
+
+            save_failure_history(failure_index, failure_meta, success_index, success_meta)
+
+        except Exception as exc:
+            # Never let pool update crash the review action
+            logger.warning("Failed to update failure pool after review: %s", exc)
 
     def get_actions_for_event(self, event_id: str) -> list[ReviewAction]:
         """ Get all review actions for a specific event."""

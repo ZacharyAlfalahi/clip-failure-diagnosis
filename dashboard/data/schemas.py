@@ -136,7 +136,7 @@ class Provenance(BaseModel):
 # ---------------------------------------------------------------------------
 
 class ModelSignalsModel(BaseModel):
-    """ Model confidence signals from CLIP and SAM."""
+    """ Model confidence signals from CLIP, SAM, and GroundingDINO."""
 
     # Tier 1
     clip_confidence: float = 0.0
@@ -145,10 +145,17 @@ class ModelSignalsModel(BaseModel):
     sam_iou_score: float = 0.0
     sam_stability_score: float = 0.0
 
-    # Tier 2 (only for failure candidates)
+    # Tier 2 — CLIP/SAM (only for failure candidates)
     clip_retrieval_instability: Optional[float] = None
     sam_prompt_sensitivity: Optional[float] = None
     sam_fragmentation_index: Optional[float] = None
+
+    # Tier 2 — GroundingDINO (only for failure candidates)
+    dino_detection_confidence: Optional[float] = None
+    dino_detection_count: Optional[int] = None
+    dino_box_entropy: Optional[float] = None
+    dino_localization_stability: Optional[float] = None
+    dino_clip_label_agreement: Optional[float] = None
 
 
 class CrossModelDisagreementModel(BaseModel):

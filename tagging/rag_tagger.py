@@ -71,7 +71,7 @@ def build_prompt(query_event, neighbours):
 
 FAILURE_DIAGNOSIS_PROMPT = """\
 You are a foundation model failure analyst. Your task is to diagnose why \
-foundation models (CLIP, SAM) failed on a query image by \
+foundation models (CLIP, SAM, GroundingDINO) failed on a query image by \
 analysing their confidence signals, cross-model disagreement, similar \
 confirmed failures, and contrastive successes.
 
@@ -264,7 +264,7 @@ def diagnose_failure(
     query_event: EventSummary,
     failure_neighbours: list[dict],
     contrastive_neighbours: list[dict],
-    model: str = "llama3.2",
+    model: str | None = None,
     max_retries: int = 2,
 ) -> TaggingResult:
     """ Run the failure diagnosis pipeline.
@@ -276,9 +276,12 @@ def diagnose_failure(
         query_event: EventSummary with model_signals and disagreement.
         failure_neighbours: From failure_history_store.lookup_similar_failures().
         contrastive_neighbours: From failure_history_store.lookup_contrastive_successes().
-        model: Ollama model name.
+        model: Groq model name (defaults to config.LLM_MODEL_NAME).
         max_retries: Number of LLM call attempts.
     """
+    import config as _config
+    if model is None:
+        model = _config.LLM_MODEL_NAME
     prompt = build_failure_prompt(query_event, failure_neighbours, contrastive_neighbours)
 
     valid_failure_ids = {n["image_path"] for n in failure_neighbours}
@@ -364,49 +367,57 @@ def validate_llm_output(raw_text, valid_neighbour_ids):
     )
 
 
-def tag_image(query_image_path, top_k=5, model="llama3.2", max_retries=2):
-    """
-    End-to-end RAG tagging pipeline for a single query image.
+def tag_image(query_image_path, top_k=5, llm_model=None, max_retries=2):
+    """ End-to-end RAG tagging pipeline for a single query image.
 
-    1. Retrieve similar images from FAISS
+    Loads CLIP model, FAISS index, and metadata from disk, then runs:
+    1. Retrieve similar images via FAISS
     2. Build structured prompt
-    3. Call LLM via Ollama
+    3. Call Groq LLM
     4. Validate and return result
     """
-    # Lazy import to avoid loading heavy FAISS/CLIP modules at import time
+    import pickle
+    import config as _config
+    if llm_model is None:
+        llm_model = _config.LLM_MODEL_NAME
+    from indexing.faiss_clip_indexer import load_clip_model, load_faiss_index
     from indexing.retrieval import retrieve_similar_images
 
-    # Step 1: Retrieve neighbours
-    raw_results = retrieve_similar_images(query_image_path, top_k=top_k)
+    clip_model = load_clip_model()
+    faiss_index, _ = load_faiss_index(_config.INDEX_PATH)
 
-    if not raw_results:
+    with open("image_metadata.pkl", "rb") as f:
+        data_dict = pickle.load(f)
+
+    _, retrieved_items, distances = retrieve_similar_images(
+        query_image_path, clip_model, faiss_index, data_dict, top_k=top_k,
+    )
+
+    if not retrieved_items:
         raise RuntimeError(f"No similar images found for {query_image_path}")
 
-    # Build structured representations
-    query_event = _build_query_event(query_image_path, raw_results)
+    all_items = list(data_dict.values())
+    item_to_id = {id(v): k for k, v in enumerate(all_items)}
 
     neighbours = []
-    for image_id, score, img_data in raw_results:
-        event = EventSummary.from_image_data(image_id, img_data)
-        neighbours.append(NeighbourInfo(event=event, similarity_score=score))
+    for n_data, score in zip(retrieved_items, distances):
+        image_id = item_to_id.get(id(n_data), -1)
+        event = EventSummary.from_image_data(image_id, n_data)
+        neighbours.append(NeighbourInfo(event=event, similarity_score=float(score)))
 
+    query_event = _build_query_event(query_image_path, [(n.event.image_id, n.similarity_score, {}) for n in neighbours])
     valid_neighbour_ids = {n.event.image_id for n in neighbours}
-
-    # Step 2: Build prompt
     prompt = build_prompt(query_event, neighbours)
 
-    # Step 3 & 4: Call LLM with retries on validation failure
     last_error = None
     for attempt in range(1, max_retries + 1):
         raw_response = generate(
             prompt=prompt,
-            model=model,
+            model=llm_model,
             temperature=0.1 * attempt,
         )
-
         try:
-            result = validate_llm_output(raw_response, valid_neighbour_ids)
-            return result
+            return validate_llm_output(raw_response, valid_neighbour_ids)
         except ValueError as e:
             last_error = e
             print(f"Validation failed (attempt {attempt}/{max_retries}): {e}")
@@ -467,15 +478,14 @@ if __name__ == "__main__":
         "--top-k", type=int, default=5,
         help="Number of neighbours to retrieve",
     )
-    parser.add_argument("--model", default="llama3.2", help="Ollama model name")
+    parser.add_argument("--model", default=None, help="Groq model name (defaults to config.LLM_MODEL_NAME)")
     parser.add_argument("--output", default=None, help="Path to export JSON result")
     args = parser.parse_args()
 
     if not check_model_available(args.model):
-        print("WARNING: Ollama is not reachable at localhost:11434.")
-        print("Install and start Ollama: https://ollama.com")
+        print("WARNING: Groq API key not configured. Set GROQ_API_KEY in .env")
 
-    result = tag_image(args.image, top_k=args.top_k, model=args.model)
+    result = tag_image(args.image, top_k=args.top_k, llm_model=args.model)
 
     print("\n=== RAG Tagging Result ===")
     print(f"Tags: {result.tags}")

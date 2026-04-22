@@ -62,22 +62,46 @@ def render_analytics(events: list, actions: list) -> None:
     # Model confidence distributions
     st.subheader("Model Confidence Distributions")
     clip_confs = []
-    dino_confs = []
     sam_confs = []
     for e in failure_events:
         if e.model_signals:
             clip_confs.append(e.model_signals.clip_confidence)
-            dino_confs.append(e.model_signals.dino_detection_confidence)
             sam_confs.append(e.model_signals.sam_iou_score)
 
     if clip_confs:
         import pandas as pd
         conf_df = pd.DataFrame({
             "CLIP": clip_confs,
-            "DINO": dino_confs,
             "SAM": sam_confs,
         })
         st.bar_chart(conf_df)
+
+    # GroundingDINO signals
+    dino_events = [
+        e for e in failure_events
+        if e.model_signals and e.model_signals.dino_detection_confidence is not None
+    ]
+    if dino_events:
+        st.subheader("GroundingDINO Signals")
+        import pandas as pd
+
+        dino_confs = [e.model_signals.dino_detection_confidence for e in dino_events]
+        dino_counts = [e.model_signals.dino_detection_count or 0 for e in dino_events]
+        dino_agree = [e.model_signals.dino_clip_label_agreement or 0.0 for e in dino_events]
+
+        dino_cols = st.columns(3)
+        with dino_cols[0]:
+            st.metric("Avg Det. Confidence", f"{sum(dino_confs)/len(dino_confs):.3f}")
+        with dino_cols[1]:
+            st.metric("Avg Det. Count", f"{sum(dino_counts)/len(dino_counts):.1f}")
+        with dino_cols[2]:
+            st.metric("Avg Label Agreement", f"{sum(dino_agree)/len(dino_agree):.3f}")
+
+        dino_df = pd.DataFrame({
+            "Detection Confidence": dino_confs,
+            "Label Agreement": dino_agree,
+        })
+        st.bar_chart(dino_df)
 
     # Annotation state breakdown
     st.subheader("Annotation States")

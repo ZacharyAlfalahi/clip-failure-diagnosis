@@ -9,6 +9,9 @@ images/
 # Pickle data files
 *.pkl*
 
+# SAM/DINO files
+*.pth
+
 # Results json
 *.json
 

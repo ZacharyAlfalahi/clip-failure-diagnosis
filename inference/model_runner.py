@@ -48,10 +48,29 @@ COCO_TEXT_PROMPTS: list[str] = [f"a photo of a {c}" for c in COCO_CATEGORIES]
 # Module-level cache for CLIP text embeddings (computed once per session)
 _cached_text_embeddings: Optional[np.ndarray] = None
 
+# Module-level cache for GroundingDINO model
+_cached_dino_model = None
+
 
 # ---------------------------------------------------------------------------
 # Model loading
 # ---------------------------------------------------------------------------
+
+def load_dino_model():
+    """ Load GroundingDINO model. Returns model or None if unavailable."""
+    global _cached_dino_model
+    if _cached_dino_model is not None:
+        return _cached_dino_model
+    try:
+        from groundingdino.util.inference import load_model
+        model = load_model(config.DINO_CONFIG_PATH, config.DINO_CHECKPOINT_PATH)
+        _cached_dino_model = model
+        logger.info("GroundingDINO loaded successfully.")
+        return model
+    except Exception as e:
+        logger.warning("Failed to load GroundingDINO: %s", e)
+        return None
+
 
 def load_sam_model():
     """ Load SAM predictor. Returns SamPredictor or None on failure."""
@@ -282,6 +301,86 @@ def extract_tier2_signals(
 
 
 # ---------------------------------------------------------------------------
+# GroundingDINO signal extraction
+# ---------------------------------------------------------------------------
+
+def extract_dino_signals(
+    image_path: str,
+    clip_top_categories: list,
+    dino_model=None,
+) -> dict:
+    """ Extract GroundingDINO detection signals.
+
+    Returns dict with dino_detection_confidence, dino_detection_count,
+    dino_box_entropy, dino_localization_stability, dino_clip_label_agreement.
+    Returns all-zero defaults if DINO is unavailable.
+    """
+    defaults = {
+        "dino_detection_confidence": None,
+        "dino_detection_count": None,
+        "dino_box_entropy": None,
+        "dino_localization_stability": None,
+        "dino_clip_label_agreement": None,
+    }
+    if dino_model is None:
+        return defaults
+    try:
+        from groundingdino.util.inference import load_image, predict
+
+        _, image = load_image(image_path)
+        boxes, logits, phrases = predict(
+            model=dino_model,
+            image=image,
+            caption=config.DINO_TEXT_PROMPT,
+            box_threshold=config.DINO_BOX_THRESHOLD,
+            text_threshold=config.DINO_TEXT_THRESHOLD,
+        )
+
+        confidences = logits.cpu().numpy() if hasattr(logits, "cpu") else np.array(logits)
+        count = int(len(confidences))
+        max_conf = float(np.max(confidences)) if count > 0 else 0.0
+
+        # Entropy over detection confidence distribution
+        if count > 0 and confidences.sum() > 0:
+            probs = confidences / confidences.sum()
+            box_entropy = float(shannon_entropy(probs, base=2))
+        else:
+            box_entropy = 0.0
+
+        # Localization stability: use std of box areas as an intra-batch proxy
+        if count > 1 and len(boxes) > 0:
+            boxes_np = boxes.cpu().numpy() if hasattr(boxes, "cpu") else np.array(boxes)
+            # boxes are cx, cy, w, h normalised
+            areas = boxes_np[:, 2] * boxes_np[:, 3]
+            area_range = float(np.max(areas) - np.min(areas))
+            stability = float(max(0.0, 1.0 - area_range))
+        else:
+            stability = 1.0
+
+        # Label agreement: fraction of DINO phrases matching CLIP top-k categories
+        if clip_top_categories and phrases:
+            clip_cats_lower = [c.lower() for c in clip_top_categories]
+            matches = sum(
+                1 for p in phrases
+                if any(cat in p.lower() or p.lower() in cat for cat in clip_cats_lower)
+            )
+            agreement = float(matches / len(phrases))
+        else:
+            agreement = 0.0
+
+        return {
+            "dino_detection_confidence": max_conf,
+            "dino_detection_count": count,
+            "dino_box_entropy": box_entropy,
+            "dino_localization_stability": stability,
+            "dino_clip_label_agreement": agreement,
+        }
+    except Exception as e:
+        logger.warning("DINO signal extraction failed for %s: %s", image_path, e)
+        return defaults
+
+
+# ---------------------------------------------------------------------------
 # Cross-model disagreement
 # ---------------------------------------------------------------------------
 
@@ -321,6 +420,7 @@ def run_signal_extraction(
     sam_predictor=None,
     text_embeddings: Optional[np.ndarray] = None,
     coco_category_count: int = 0,
+    dino_model=None,
 ) -> SignalExtractionResult:
     """ Orchestrate full signal extraction for one image.
 
@@ -366,6 +466,17 @@ def run_signal_extraction(
         )
         signals.clip_retrieval_instability = tier2["clip_retrieval_instability"]
         signals.sam_prompt_sensitivity = tier2["sam_prompt_sensitivity"]
+
+        dino_out = extract_dino_signals(
+            image_path=image_path,
+            clip_top_categories=clip_out["_clip_top_categories"],
+            dino_model=dino_model,
+        )
+        signals.dino_detection_confidence = dino_out["dino_detection_confidence"]
+        signals.dino_detection_count = dino_out["dino_detection_count"]
+        signals.dino_box_entropy = dino_out["dino_box_entropy"]
+        signals.dino_localization_stability = dino_out["dino_localization_stability"]
+        signals.dino_clip_label_agreement = dino_out["dino_clip_label_agreement"]
 
     # --- Disagreement matrix ---
     disagreement = compute_disagreement_matrix(

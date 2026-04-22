@@ -1,23 +1,30 @@
-""" Ollama LLM client for local Llama inference (OpenAI-compatible API)."""
+""" Groq LLM client (OpenAI-compatible API)."""
 
+import os
+
+from dotenv import load_dotenv
 from openai import OpenAI
 
-DEFAULT_MODEL = "llama3.2"
+load_dotenv()
+
+DEFAULT_MODEL = "llama-3.3-70b-versatile"
 
 
-def _get_client():
-    """ Create a client pointing at the local Ollama server."""
-    return OpenAI(base_url="http://localhost:11434/v1", api_key="ollama")
+def _get_client() -> OpenAI:
+    """ Create a client pointing at the Groq API."""
+    api_key = os.getenv("GROQ_API_KEY")
+    if not api_key:
+        raise RuntimeError("GROQ_API_KEY not set. Add it to your .env file.")
+    return OpenAI(base_url="https://api.groq.com/openai/v1", api_key=api_key)
 
 
-def generate(prompt, model=DEFAULT_MODEL, temperature=0.2, max_tokens=1024):
-    """
-    Call Ollama chat completions and return the response text.
+def generate(prompt: str, model: str = DEFAULT_MODEL, temperature: float = 0.2, max_tokens: int = 1024) -> str:
+    """ Call Groq chat completions and return the response text.
 
     Uses response_format=json_object to force valid JSON output.
 
     Raises:
-        RuntimeError: If Ollama is not running or the request fails.
+        RuntimeError: If GROQ_API_KEY is not set or the request fails.
     """
     client = _get_client()
 
@@ -35,11 +42,10 @@ def generate(prompt, model=DEFAULT_MODEL, temperature=0.2, max_tokens=1024):
     return response.choices[0].message.content
 
 
-def check_model_available(model=DEFAULT_MODEL):
-    """ Check if Ollama is reachable."""
+def check_model_available(model: str = DEFAULT_MODEL) -> bool:
+    """ Check if Groq API key is configured."""
     try:
-        client = _get_client()
-        client.models.list()
+        _get_client()
         return True
-    except Exception:
+    except RuntimeError:
         return False

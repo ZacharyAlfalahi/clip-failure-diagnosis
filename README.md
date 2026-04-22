@@ -1,6 +1,38 @@
-# Agent-Orchestrated RAG Annotation for Vision Datasets
+# Foundation Model Failure Auditing Pipeline
 
-Retrieval-augmented tagging system for COCO vision dataset images. Retrieves similar historical images via CLIP embeddings + FAISS, then uses an LLM to propose schema-constrained failure mode tags with evidence.
+An agent-orchestrated retrieval-augmented pipeline for systematically detecting, diagnosing, and cataloguing failure modes in foundation vision models (CLIP, SAM, GroundingDINO). The system turns black-box model behaviour into structured, actionable intelligence that practitioners can use to improve model performance, reduce risk, and meet regulatory requirements.
+
+---
+
+## How It Works
+
+For each image, the pipeline:
+
+1. **Extracts model signals** — CLIP confidence, entropy, neighbourhood purity; SAM IoU, stability, and fragmentation index; GroundingDINO detection confidence, count, box entropy, localization stability, and CLIP label agreement; plus cross-model disagreement scores
+2. **Splits images** — high-confidence images go into the success pool for benchmarking and contrastive retrieval; low-confidence or inconsistent images enter the failure pipeline
+3. **Runs a 3-stage failure agent**:
+   - **Stage 1 (Known Failure)** — vector-index lookup against confirmed past failures; auto-tags if similarity exceeds threshold
+   - **Stage 2 (RAG Diagnosis)** — retrieves similar failures and contrastive successes, calls Groq LLM to produce a structured causal explanation
+   - **Stage 3 (Novel Failure)** — no close neighbours → routes to human experts for inspection and potential taxonomy expansion
+4. **Records a traceable decision path** — routing logic, thresholds triggered, retrieved evidence, and a confidence score
+5. **Surfaces results in a Streamlit dashboard** — triage queue, detail inspection, failure library, analytics (including DINO signal breakdowns), and audit log
+
+Human reviewers approve, edit, or reject diagnoses. Confirmed failures are added back to the failure pool so the system learns over time.
+
+---
+
+## Failure Mode Taxonomy
+
+| Tag | Models | Trigger |
+|---|---|---|
+| `OUT_OF_DISTRIBUTION` | CLIP, SAM | Low confidence + high entropy across all models |
+| `BOUNDARY_FAILURE` | SAM | Unstable or fragmented masks at object edges |
+| `FINE_GRAINED_CONFUSION` | CLIP | Embedding in low-purity neighbourhood of similar subcategories |
+| `OCCLUSION_FAILURE` | SAM | Mask fragmentation caused by object occlusion |
+| `SCALE_FAILURE` | CLIP, SAM | Performance degradation on very small or very large objects |
+| `MULTI_MODEL_DISAGREEMENT` | CLIP, SAM | High cross-model conflict while individual confidence remains moderate |
+
+GroundingDINO signals (detection confidence, count, box entropy, localization stability, label agreement) enrich the model signals payload and inform severity scoring. They do not introduce new tag values.
 
 ---
 
@@ -9,34 +41,44 @@ Retrieval-augmented tagging system for COCO vision dataset images. Retrieves sim
 ### 1. Install dependencies
 
 ```bash
-pip install -r requirements.txt
-pip install -r dashboard/requirements.txt
+bash install.sh
 ```
 
-### 2. Install Ollama
+This installs `requirements.txt` first, then installs `segment-anything` and `groundingdino` from source with `--no-build-isolation` (required because their `setup.py` calls pip internally). Ensure `git` is available.
 
-Linux/macOS:
-```bash
-curl -fsSL https://ollama.com/install.sh | sh
-```
+### 2. Configure the Groq API key
 
-Windows:
-```bash
-irm https://ollama.com/install.ps1 | iex
-```
-
-### 3. Pull the LLM model
+Copy `.env.example` to `.env` and add your key:
 
 ```bash
-ollama pull llama3.2
-ollama serve   # keep running in a separate terminal
+cp .env.example .env
+# then edit .env:
+GROQ_API_KEY=your_groq_api_key_here
 ```
+
+Get a free key at [console.groq.com](https://console.groq.com). The pipeline uses `llama-3.3-70b-versatile` by default.
+
+### 3. Download the SAM checkpoint
+
+```bash
+curl -L -o sam_vit_h_4b8939.pth https://dl.fbaipublicfiles.com/segment_anything/sam_vit_h_4b8939.pth
+```
+
+The checkpoint (~2.4 GB) must be present in the project root. Without it, `load_sam_model()` returns `None` silently and all SAM signals default to `0.0`.
+
+### 4. Download the GroundingDINO checkpoint (optional)
+
+```bash
+curl -L -o groundingdino_swint_ogc.pth https://github.com/IDEA-Research/GroundingDINO/releases/download/v0.1.0-alpha/groundingdino_swint_ogc.pth
+```
+
+Without it, DINO signals are skipped gracefully and the pipeline continues with CLIP + SAM only.
 
 ---
 
 ## Running the Pipeline
 
-Run all commands from the project root (`swegp/`):
+All commands should be run from the project root (`swegp/`).
 
 ```bash
 # 1. Download 1000 COCO images and extract metadata
@@ -45,7 +87,7 @@ python coco_downloader.py
 # 2. Generate CLIP embeddings and build FAISS index
 python -m indexing.faiss_clip_indexer
 
-# 3. Run batch tagging pipeline (processes up to QUERY_SIZE images)
+# 3. Run both pipelines concurrently (tag + audit) and write batch_results.json
 python pipeline.py
 
 # 4. Convert pipeline output to dashboard schema
@@ -55,11 +97,14 @@ python pipeline_to_dashboard.py batch_results.json -o events.json --metadata ima
 streamlit run dashboard/app.py        # opens at http://localhost:8501
 ```
 
+`pipeline.py` runs the RAG tagging pipeline and the failure audit pipeline simultaneously using a thread pool, merges their outputs by image path, and overwrites `batch_results.json` with a single unified result set. There is no `--mode` flag.
+
 ### Optional: Online Diagnosis API
 
 ```bash
 uvicorn api:app --host 0.0.0.0 --port 8000
-# POST /diagnose with an image file for real-time failure diagnosis
+# POST /diagnose   — upload an image for real-time failure diagnosis
+# GET  /health     — check model load status
 ```
 
 ---
@@ -70,8 +115,10 @@ uvicorn api:app --host 0.0.0.0 --port 8000
 |------|---------|-------------|
 | `coco_downloader.py` | `image_metadata.pkl`, `images/` | Metadata dict + downloaded images |
 | `faiss_clip_indexer` | `vector.index`, `vector.index.paths` | FAISS index + image path mapping |
-| `pipeline.py` | `batch_results.json`, `tag_history.pkl` | Raw tagging results + history cache |
+| `pipeline.py` | `batch_results.json` | Merged tagging + audit results |
+| `pipeline.py` (audit) | `failure_vector.index`, `success_vector.index` | Failure and success FAISS pools |
 | `pipeline_to_dashboard.py` | `events.json` | Dashboard-ready event records |
+| Dashboard (reviews) | `review_actions.json` | Persistent reviewer action log |
 
 ---
 
@@ -80,35 +127,42 @@ uvicorn api:app --host 0.0.0.0 --port 8000
 ```
 swegp/
 ├── config.py                    # Central config (thresholds, paths, model names)
-├── schemas.py                   # Data models and failure mode tag vocabulary
+├── schemas.py                   # Data models and failure mode taxonomy
 ├── coco_downloader.py           # Downloads COCO-2017 dataset via FiftyOne
-├── pipeline.py                  # Main batch tagging and failure audit pipeline
+├── pipeline.py                  # Coordinator: runs tag + audit concurrently
+├── pipeline_tag.py              # RAG tagging pipeline (CLIP + FAISS + Groq LLM)
+├── pipeline_audit.py            # Failure audit pipeline (CLIP + SAM + DINO + Groq LLM)
 ├── pipeline_to_dashboard.py     # Converts batch_results.json → events.json
 ├── api.py                       # FastAPI server for online diagnosis
+├── .env.example                 # API key template
 │
 ├── indexing/
 │   ├── faiss_clip_indexer.py    # CLIP embeddings + FAISS index creation
 │   └── retrieval.py             # Image-to-image similarity search
 │
 ├── inference/
-│   ├── llm_client.py            # Ollama LLM interface
-│   └── model_runner.py          # Signal extraction (CLIP, SAM, entropy, disagreement)
+│   ├── llm_client.py            # Groq LLM interface (OpenAI-compatible)
+│   └── model_runner.py          # Signal extraction: CLIP, SAM, GroundingDINO
 │
 ├── stores/
 │   ├── tag_history_store.py     # Cache of previously tagged images
-│   └── failure_history_store.py # Failure/success pools for contrastive auditing
+│   └── failure_history_store.py # Dual FAISS pools: failure + success
 │
 ├── tagging/
-│   └── rag_tagger.py            # RAG pipeline: retrieval → prompt → LLM → validation
+│   └── rag_tagger.py            # RAG pipeline: prompt → LLM → validation
 │
 ├── dashboard/
-│   ├── app.py                   # Streamlit entry point
-│   ├── agent.py                 # Decision routing and confidence logic
-│   ├── components/              # UI widgets (sidebar, analytics, failure library)
-│   ├── data/                    # Event schema and persistence
-│   └── evaluation/              # Metrics and baselines
+│   ├── app.py                   # Streamlit entry point (6 views)
+│   ├── agent.py                 # 3-stage agent pipeline + failure routing
+│   ├── components/              # UI widgets (grid, detail, analytics, library, audit)
+│   ├── data/                    # Event schema (Pydantic) and EventStore persistence
+│   └── evaluation/              # Metrics, baselines, comparison harness
 │
 └── tests/                       # pytest suite
+    ├── test_model_runner.py
+    ├── test_rag_tagger.py
+    ├── test_failure_history_store.py
+    └── test_evaluation.py
 ```
 
 ---
@@ -119,27 +173,47 @@ Key settings in [`config.py`](config.py):
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `SAMPLE_SIZE` | 1000 | Images to download and index |
-| `QUERY_SIZE` | 100 | Images to process per pipeline run |
+| `SAMPLE_SIZE` | `1000` | Images to download and index |
+| `QUERY_SIZE` | `100` | Images to process per pipeline run |
 | `MODEL_NAME` | `clip-ViT-B-32` | CLIP model variant |
-| `TOP_K` | 3 | Neighbours retrieved per query |
-| `THRESHOLD` | 0.70 | Min similarity to trigger LLM tagging |
-| `TAG_HISTORY_THRESHOLD` | 0.80 | Min similarity to reuse a cached tag |
-| `LLM_MODEL_NAME` | `llama3.2` | Ollama model |
-
----
-
-## Failure Mode Tag Vocabulary
-
-`OUT_OF_DISTRIBUTION`, `BOUNDARY_FAILURE`, `FINE_GRAINED_CONFUSION`, `OCCLUSION_FAILURE`, `SCALE_FAILURE`, `MULTI_MODEL_DISAGREEMENT`
+| `TOP_K` | `3` | Neighbours retrieved per query |
+| `THRESHOLD` | `0.70` | Min similarity to trigger LLM tagging |
+| `TAG_HISTORY_THRESHOLD` | `0.80` | Min similarity to reuse a cached tag |
+| `LLM_MODEL_NAME` | `llama-3.3-70b-versatile` | Groq model name |
+| `FAILURE_CONFIDENCE_THRESHOLD` | `0.50` | Score below this → failure candidate |
+| `KNOWN_FAILURE_THRESHOLD` | `0.85` | FAISS sim for auto-tag in Stage 1 |
+| `SEVERITY_ESCALATION_THRESHOLD` | `0.70` | Severity above this escalates to human review |
+| `SAM_CHECKPOINT` | `sam_vit_h_4b8939.pth` | SAM model checkpoint path |
+| `DINO_CHECKPOINT_PATH` | `groundingdino_swint_ogc.pth` | GroundingDINO checkpoint path |
+| `DINO_BOX_THRESHOLD` | `0.3` | Detection confidence threshold |
+| `DINO_TEXT_THRESHOLD` | `0.25` | Text-grounding confidence threshold |
+| `IMAGE_FOLDER` | `images/` | Source images directory |
+| `BATCH_OUTPUT_PATH` | `batch_results.json` | Pipeline output path |
 
 ---
 
 ## Pipeline Decision Flow
 
+### Concurrent execution (`python pipeline.py`)
+
+`pipeline.py` loads shared artefacts (CLIP model, FAISS index, metadata) once, then runs the tagging and audit pipelines in parallel via `ThreadPoolExecutor`. Results are merged by image path into a single `batch_results.json`.
+
+### Tagging pipeline (`pipeline_tag.py`)
+
 For each image:
 
-1. **History check** — if a similar previously-tagged image exists (similarity ≥ `TAG_HISTORY_THRESHOLD`), inherit its tags
-2. **FAISS retrieval** — fetch top-`K` nearest neighbours from the vector index
-3. **LLM tagging** — if top neighbour similarity ≥ `THRESHOLD`, call Ollama to propose tags with evidence
+1. **History check** — if a previously-tagged similar image exists (similarity ≥ `TAG_HISTORY_THRESHOLD`), inherit its tags
+2. **FAISS retrieval** — fetch top-K nearest neighbours
+3. **LLM tagging** — if top neighbour similarity ≥ `THRESHOLD`, call Groq with retrieved context to propose tags
 4. **Low similarity** — store neighbours only; flag for human review
+
+### Failure audit pipeline (`pipeline_audit.py`)
+
+For each image:
+
+1. **Signal extraction** — CLIP + SAM Tier 1 signals always; Tier 2 (including DINO) computed only for failure candidates
+2. **Failure candidate check** — `clip_confidence < 0.50` OR `sam_iou_score < 0.50`
+3. **Stage 1 (Known Failure)** — vector-index lookup; auto-tag if top failure similarity ≥ `KNOWN_FAILURE_THRESHOLD`
+4. **Stage 2 (RAG Diagnosis)** — retrieve similar failures + contrastive successes; Groq LLM produces causal diagnosis including DINO signal analysis
+5. **Stage 3 (Novel Failure)** — no close neighbours → human review queue
+6. **Severity escalation** — DINO low detection confidence and label agreement amplify severity; if severity > `SEVERITY_ESCALATION_THRESHOLD`, always routes to human review

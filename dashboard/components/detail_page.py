@@ -114,6 +114,11 @@ def render_detail_page(store) -> None:
     # ---- Section 5: Key Metrics ----
     _render_key_metrics(event)
 
+    # ---- Section 5b: DINO Signals (conditional) ----
+    if event.model_signals and event.model_signals.dino_detection_confidence is not None:
+        st.markdown('<div class="divider"></div>', unsafe_allow_html=True)
+        _render_dino_signals(event)
+
     st.markdown('<div class="divider"></div>', unsafe_allow_html=True)
 
     # ---- Section 6: Similar Neighbours ----
@@ -259,6 +264,53 @@ def _render_key_metrics(event) -> None:
         f'{cats_display} &middot; {qm.image_width}x{qm.image_height}</div>',
         unsafe_allow_html=True,
     )
+
+
+def _render_dino_signals(event) -> None:
+    """ Render GroundingDINO signals as a compact metric grid."""
+    _render_section_header("GroundingDINO Signals")
+    s = event.model_signals
+
+    from dashboard.components.event_viewer import render_confidence_bar
+
+    cols = st.columns(3)
+    with cols[0]:
+        st.markdown(
+            f'<div class="stat-cell"><div class="stat-value">{s.dino_detection_confidence:.3f}</div>'
+            f'<div class="stat-label">Det. Confidence</div></div>',
+            unsafe_allow_html=True,
+        )
+    with cols[1]:
+        st.markdown(
+            f'<div class="stat-cell"><div class="stat-value">{s.dino_detection_count}</div>'
+            f'<div class="stat-label">Detections</div></div>',
+            unsafe_allow_html=True,
+        )
+    with cols[2]:
+        agreement = s.dino_clip_label_agreement if s.dino_clip_label_agreement is not None else 0.0
+        st.markdown(
+            f'<div class="stat-cell"><div class="stat-value">{agreement:.3f}</div>'
+            f'<div class="stat-label">CLIP Agreement</div></div>',
+            unsafe_allow_html=True,
+        )
+
+    with st.expander("DINO detail", expanded=False):
+        if s.dino_box_entropy is not None:
+            st.markdown(
+                f'<div style="font-size:12px;color:{Colors.text_secondary()};">Box entropy: {s.dino_box_entropy:.3f}</div>',
+                unsafe_allow_html=True,
+            )
+        if s.dino_localization_stability is not None:
+            st.markdown(
+                f'<div style="font-size:12px;color:{Colors.text_secondary()};margin-top:4px;">'
+                f'Localization stability: {s.dino_localization_stability:.3f}</div>',
+                unsafe_allow_html=True,
+            )
+        st.markdown(
+            f'<div style="font-size:11px;color:{Colors.text_tertiary()};margin-top:8px;">CLIP label agreement</div>',
+            unsafe_allow_html=True,
+        )
+        render_confidence_bar(agreement)
 
 
 def _render_duplicate_cluster(event, store) -> None:

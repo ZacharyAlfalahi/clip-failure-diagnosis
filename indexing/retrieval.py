@@ -7,44 +7,10 @@ import matplotlib.pyplot as plt
 import os
 import faiss 
 
-import config 
+import config
 
 # Limit FAISS to one thread
 faiss.omp_set_num_threads(1)
-
-# Load the same model used for creating embeddings
-model = SentenceTransformer(config.MODEL_NAME)
-index_path = config.INDEX_PATH
-
-# Load the FAISS index
-index = faiss.read_index(index_path)
-print(f'Loaded FAISS index with {index.ntotal} vectors')
-
-# Load image metadata (mapping from index position to image_id and data)
-with open('./image_metadata.pkl', 'rb') as f:
-    image_metadata = pickle.load(f)
-
-print(f'Loaded metadata for {len(image_metadata)} images')
-
-
-def get_image_embedding(image_path):
-    """
-    Generate CLIP embedding for an input image
-    
-    Args:
-        image_path: Path to the query image
-        
-    Returns:
-        numpy array of the embedding
-    """
-    try:
-        # Load and encode the image
-        image = Image.open(image_path).convert('RGB')
-        embedding = model.encode(image, convert_to_numpy=True)
-        return embedding
-    except Exception as e:
-        print(f"Error generating embedding: {e}")
-        return None
 # -----------------------------
 # Retrieve Images
 # -----------------------------
@@ -211,18 +177,24 @@ def save_results_to_file(results, query_image_path, output_file='retrieval_resul
 
 # Main execution
 if __name__ == "__main__":
-    # Get query image path from user
+    import pickle
+    from sentence_transformers import SentenceTransformer
+
+    model = SentenceTransformer(config.MODEL_NAME)
+    index = faiss.read_index(config.INDEX_PATH)
+    print(f"Loaded FAISS index with {index.ntotal} vectors")
+
+    with open("./image_metadata.pkl", "rb") as f:
+        image_metadata = pickle.load(f)
+    print(f"Loaded metadata for {len(image_metadata)} images")
+
     query_image_path = config.QUERY_IMAGE_PATH
-    
-    # Get number of similar images to retrieve
     top_k = config.TOP_K
-    
-    # Retrieve similar images
+
     print("\nSearching for similar images...")
     query, results, scores = retrieve_similar_images(
         query_image_path, model, index, image_metadata, top_k=top_k)
-    
-    print(f"scores: {scores}") # scores for all matches in the terminal 
-    
-    result_paths = [item['image_path'] for item in results]
+
+    print(f"scores: {scores}")
+    result_paths = [item["image_path"] for item in results]
     visualize_results(query, result_paths)

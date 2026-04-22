@@ -124,6 +124,13 @@ class ModelSignals:
     sam_prompt_sensitivity: Optional[float] = None
     sam_fragmentation_index: Optional[float] = None
 
+    # Tier 2 — GroundingDINO (only for failure candidates)
+    dino_detection_confidence: Optional[float] = None
+    dino_detection_count: Optional[int] = None
+    dino_box_entropy: Optional[float] = None
+    dino_localization_stability: Optional[float] = None
+    dino_clip_label_agreement: Optional[float] = None
+
     def to_dict(self) -> dict:
         """ Convert to dict, omitting None Tier 2 fields."""
         d = {}
@@ -232,6 +239,21 @@ class EventSummary:
                 tier2.append(f"fragmentation={s.sam_fragmentation_index:.3f}")
             if tier2:
                 parts.append(f"Tier2: {', '.join(tier2)}")
+
+            # DINO signals (Tier 2, only if computed)
+            dino = []
+            if s.dino_detection_confidence is not None:
+                dino.append(f"det_conf={s.dino_detection_confidence:.3f}")
+            if s.dino_detection_count is not None:
+                dino.append(f"det_count={s.dino_detection_count}")
+            if s.dino_box_entropy is not None:
+                dino.append(f"box_entropy={s.dino_box_entropy:.3f}")
+            if s.dino_localization_stability is not None:
+                dino.append(f"loc_stability={s.dino_localization_stability:.3f}")
+            if s.dino_clip_label_agreement is not None:
+                dino.append(f"label_agreement={s.dino_clip_label_agreement:.3f}")
+            if dino:
+                parts.append(f"DINO: {', '.join(dino)}")
 
         if self.disagreement is not None:
             d = self.disagreement

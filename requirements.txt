@@ -1,3 +1,5 @@
+torch>=2.0.0
+torchvision
 numpy
 faiss-cpu==1.13.2
 pillow==12.1.1
@@ -7,15 +9,12 @@ pycocotools==2.0.11
 python-dotenv
 pytest
 openai>=1.0.0
+groq>=0.4.0
 streamlit>=1.30.0
 pydantic>=2.0.0
 matplotlib
-mongoengine
 scipy
-segment-anything @ git+https://github.com/facebookresearch/segment-anything.git
 transformers>=4.30.0
-torch>=2.0.0
-torchvision
 fastapi>=0.100.0
 uvicorn>=0.23.0
 python-multipart
