@@ -101,6 +101,8 @@ def _build_audit_record(
     extraction_result,
     agent_result: dict | None,
     diagnosis_result=None,
+    failure_neighbours: list | None = None,
+    contrastive_neighbours: list | None = None,
 ) -> dict:
     features = _compute_features(img_data)
 
@@ -140,6 +142,11 @@ def _build_audit_record(
     record["model_signals"] = extraction_result.signals.to_dict()
     record["cross_model_disagreement"] = extraction_result.disagreement.to_dict()
     record["is_failure_candidate"] = extraction_result.is_failure_candidate
+    # Persist the failure-pool lookups so the dashboard converter can feed them
+    # back to run_failure_agent_pipeline. Without this the converter sees an
+    # empty pool and always falls through to the Stage 3 novel-failure branch.
+    record["failure_neighbours"] = failure_neighbours or []
+    record["contrastive_neighbours"] = contrastive_neighbours or []
 
     if agent_result or diagnosis_result:
         diag = diagnosis_result.to_dict() if diagnosis_result else {}
@@ -178,8 +185,10 @@ def audit_single_image(
 ) -> tuple:
     """ Run signal extraction and failure auditing on one image.
 
-    Returns (extraction_result, agent_result, diagnosis_result, emb).
-    agent_result and diagnosis_result are None when image is not a failure candidate.
+    Returns (extraction_result, agent_result, diagnosis_result, emb,
+             failure_neighbours, contrastive_neighbours).
+    agent_result, diagnosis_result, and the neighbour lists are empty/None
+    when the image is not a failure candidate.
     """
     coco_labels = {d.get("label", "") for d in (img_data or {}).get("detections", []) if d.get("label")}
     coco_category_count = len(coco_labels)
@@ -221,9 +230,16 @@ def audit_single_image(
             diagnosis_result=diagnosis_result.to_dict() if diagnosis_result else None,
         )
 
-        return extraction_result, agent_result, diagnosis_result, emb
+        return (
+            extraction_result,
+            agent_result,
+            diagnosis_result,
+            emb,
+            failure_neighbours,
+            contrastive_neighbours,
+        )
 
-    return extraction_result, None, None, emb
+    return extraction_result, None, None, emb, [], []
 
 
 # ---------------------------------------------------------------------------
@@ -290,7 +306,14 @@ def run_audit_batch(
         img_data = path_to_meta.get(path_str, {})
 
         try:
-            extraction_result, agent_result, diagnosis_result, emb = audit_single_image(
+            (
+                extraction_result,
+                agent_result,
+                diagnosis_result,
+                emb,
+                failure_neighbours_out,
+                contrastive_neighbours_out,
+            ) = audit_single_image(
                 image_path=path_str,
                 model=model,
                 faiss_index=faiss_index,
@@ -340,6 +363,8 @@ def run_audit_batch(
                 extraction_result=extraction_result,
                 agent_result=agent_result,
                 diagnosis_result=diagnosis_result,
+                failure_neighbours=failure_neighbours_out,
+                contrastive_neighbours=contrastive_neighbours_out,
             ))
             succeeded += 1
 

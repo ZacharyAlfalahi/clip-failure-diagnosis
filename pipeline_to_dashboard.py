@@ -234,10 +234,14 @@ def convert(batch: dict, metadata: dict) -> list[dict]:
             history_cos_sim=float(history_cos_sim) if history_cos_sim is not None else None,
         )
 
-        # If failure auditing fields present, use failure agent pipeline
+        # Run the failure agent only for genuine failure candidates. Model
+        # signals are attached to every image by the audit pipeline, so gating
+        # on their presence alone would clobber the tagging agent's decision
+        # on non-candidates and force every event into the novel-failure route.
         failure_signals = r.get("model_signals")
         failure_diagnosis_raw = r.get("failure_diagnosis")
-        if failure_signals:
+        is_failure_candidate = bool(r.get("is_failure_candidate"))
+        if failure_signals and is_failure_candidate:
             failure_disagree = r.get("cross_model_disagreement", {})
             failure_neighbours_raw = r.get("failure_neighbours", [])
             contrastive_raw = r.get("contrastive_neighbours", [])

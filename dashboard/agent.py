@@ -526,7 +526,7 @@ def run_failure_agent_pipeline(
 
     return {
         "decision": decision,
-        "confidence": round(max(top_sim, 0.1), 4),
+        "confidence": round(top_sim, 4),
         "reasoning": reasoning,
         "annotation_state": annotation_state,
         "route": "novel_failure",

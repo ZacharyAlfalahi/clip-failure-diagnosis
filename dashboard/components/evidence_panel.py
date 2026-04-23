@@ -89,8 +89,14 @@ def render_evidence_panel(event: Event, store):
         n_event = store.get_event(neighbour.event_id)
         n_features = neighbour.features
 
+        # Prefer the neighbour's own coco_image_id — it's always populated
+        # by the pipeline converter, whereas store.get_event() returns None
+        # for neighbours that weren't included in the processed batch.
         img_url = ""
-        if n_event:
+        n_coco = getattr(neighbour, "coco_image_id", None)
+        if n_coco:
+            img_url = coco_image_url(n_coco)
+        elif n_event:
             img_url = n_event.image_path if n_event.image_path.startswith("http") else coco_image_url(n_event.coco_image_id)
 
         cards_html += _evidence_card_html(

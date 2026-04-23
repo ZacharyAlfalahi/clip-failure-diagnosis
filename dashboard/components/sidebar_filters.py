@@ -21,7 +21,25 @@ def render_sidebar_filters(store) -> list:
         search = st.text_input("Search", placeholder="Event ID, tag, or category", key="filter_search")
 
         agent_opts = ["all", "auto_accept", "send_to_review", "discard", "auto_failure_tag", "novel_failure_review"]
-        agent_decision = st.selectbox("Agent decision", agent_opts, key="filter_agent_decision")
+        agent_decision_labels = {
+            "all": "All",
+            "auto_accept": "Auto-accept (tagging)",
+            "send_to_review": "Human review (general)",
+            "discard": "Discard (low quality)",
+            "auto_failure_tag": "Auto-tag (failure)",
+            "novel_failure_review": "Human review (novel failure)",
+        }
+        agent_decision = st.selectbox(
+            "Agent decision",
+            agent_opts,
+            format_func=lambda k: agent_decision_labels.get(k, k),
+            key="filter_agent_decision",
+            help=(
+                "What the agent decided to do with the image. "
+                "The two 'failure' options come from the failure-audit pipeline; "
+                "the others come from the tagging pipeline."
+            ),
+        )
 
         confidence_range = st.slider(
             "Confidence range",
@@ -33,7 +51,16 @@ def render_sidebar_filters(store) -> list:
         selected_tags = st.multiselect("Failure tags", CONTROLLED_VOCABULARY, key="filter_tags")
 
         state_opts = ["all"] + ANNOTATION_STATES
-        annotation_state = st.selectbox("Review state", state_opts, key="filter_state")
+        annotation_state = st.selectbox(
+            "Review state",
+            state_opts,
+            key="filter_state",
+            help=(
+                "Lifecycle state of the event. Distinct from 'Agent decision': "
+                "this is updated by reviewer actions (approve, modify, discard) "
+                "and is the fastest way to find what is still pending review."
+            ),
+        )
 
         action_opts = ["all", "unreviewed"] + REVIEW_ACTIONS
         reviewer_action = st.selectbox("Reviewer action", action_opts, key="filter_reviewer_action")

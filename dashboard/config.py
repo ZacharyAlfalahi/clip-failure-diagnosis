@@ -282,6 +282,17 @@ def inject_custom_css():
             opacity: 0.9 !important;
         }}
 
+        /* Compact style for buttons in the triage-queue grid: Accept / Reject /
+         Open live in a 3-sub-column block inside the 4-column grid column, so
+         targeting nested horizontal blocks keeps them tight without touching
+         other buttons. */
+        div[data-testid="stHorizontalBlock"] div[data-testid="stHorizontalBlock"] .stButton > button {{
+            font-size: 11px !important;
+            padding: 4px 6px !important;
+            min-height: 28px !important;
+            letter-spacing: 0.01em !important;
+        }}
+
         /* ---- Inputs ---- */
         .stMultiSelect, .stTextArea, .stTextInput {{
             font-family: {Typography.BODY_FAMILY} !important;

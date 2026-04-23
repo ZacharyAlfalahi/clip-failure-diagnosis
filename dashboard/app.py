@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import streamlit as st
 
 st.set_page_config(
-    page_title="Agent-Orchestrated Retrieval-Augmented Annotation for Vision Datasets",
+    page_title="Agent-Orchestrated Retrieval-Augmented Failure Diagnosis for Vision Datasets",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -131,8 +131,7 @@ else:
     with st.sidebar:
         st.markdown(
             f'<div style="padding:8px 0 18px 0;">'
-            f'<div style="font-family:{Typography.HEADING_FAMILY};font-size:14px;font-weight:600;color:{Colors.text_primary()};letter-spacing:-0.02em;line-height:1.3;">Agent-Orchestrated RAG Annotation</div>'
-            f'<div style="font-size:11px;color:{Colors.text_tertiary()};margin-top:4px;letter-spacing:0.03em;">Failure Triage Dashboard</div>'
+            f'<div style="font-family:{Typography.HEADING_FAMILY};font-size:14px;font-weight:600;color:{Colors.text_primary()};letter-spacing:-0.02em;line-height:1.3;">Agent-Orchestrated Retrieval-Augmented Failure Diagnosis for Vision Datasets</div>'
             f'</div>',
             unsafe_allow_html=True,
         )

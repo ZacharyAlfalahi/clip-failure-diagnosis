@@ -159,13 +159,18 @@ def extract_clip_signals(
         top_k_idx = np.argsort(probs)[-config.CLIP_TOP_K_CATEGORIES:][::-1]
         clip_top_categories = [COCO_CATEGORIES[i] for i in top_k_idx]
 
-        # Neighbourhood purity via FAISS
+        # Neighbourhood purity via FAISS. FAISS returns integer positions;
+        # data_dict is keyed by hash strings, not integers, so we materialise a
+        # positional list to match the rest of the codebase (retrieval.py,
+        # pipeline_tag.py). Without this, every lookup returned {} and purity
+        # collapsed to 0.0 for every image.
+        all_items = list(data_dict.values())
         distances, indices = faiss_index.search(img_emb, config.NEIGHBOURHOOD_PURITY_K)
         labels: list[str] = []
         for idx in indices[0]:
-            if idx < 0:
+            if idx < 0 or idx >= len(all_items):
                 continue
-            entry = data_dict.get(int(idx), {})
+            entry = all_items[int(idx)] or {}
             for det in entry.get("detections", []):
                 lbl = det.get("label", "")
                 if lbl:
