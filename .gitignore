@@ -34,5 +34,5 @@ venv/
 
 # Dashboard files
 dashboard/mock_data/review_actions.json
-CLAUDE.md
+Claude.md
 report/
