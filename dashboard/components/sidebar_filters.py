@@ -1,55 +1,53 @@
-""" Left sidebar with filters, sorting, and search."""
+""" Sidebar filters for the triage queue."""
 
 from __future__ import annotations
 
 import streamlit as st
 
+from dashboard.components.grid_view import triage_sort
 from dashboard.config import ANNOTATION_STATES, CONTROLLED_VOCABULARY, REVIEW_ACTIONS
 
 
 def render_sidebar_filters(store) -> list:
     """ Render sidebar filter controls and return the filtered, sorted event list."""
+    # Allow Failure Library drill-down to pre-populate the tag filter
+    preset_tag = st.session_state.pop("triage_prefilter_tag", None)
+    if preset_tag:
+        st.session_state["filter_tags"] = [preset_tag]
+
     with st.sidebar:
         st.markdown("### Filters")
 
-        # Search
         search = st.text_input("Search", placeholder="Event ID, tag, or category", key="filter_search")
 
-        # Agent decision
         agent_opts = ["all", "auto_accept", "send_to_review", "discard", "auto_failure_tag", "novel_failure_review"]
-        agent_decision = st.selectbox("Agent Decision", agent_opts, key="filter_agent_decision")
+        agent_decision = st.selectbox("Agent decision", agent_opts, key="filter_agent_decision")
 
-        # Confidence range
         confidence_range = st.slider(
-            "Confidence Range",
+            "Confidence range",
             min_value=0.0, max_value=1.0,
             value=(0.0, 1.0), step=0.05,
             key="filter_confidence",
         )
 
-        # Tags
-        selected_tags = st.multiselect("Tags", CONTROLLED_VOCABULARY, key="filter_tags")
+        selected_tags = st.multiselect("Failure tags", CONTROLLED_VOCABULARY, key="filter_tags")
 
-        # Review state
         state_opts = ["all"] + ANNOTATION_STATES
-        annotation_state = st.selectbox("Review State", state_opts, key="filter_state")
-        
-        # Reviewer action
-        action_opts = ["all", "unreviewed"] + REVIEW_ACTIONS
-        reviewer_action = st.selectbox("Reviewer Action", action_opts, key="filter_reviewer_action")
+        annotation_state = st.selectbox("Review state", state_opts, key="filter_state")
 
-        # Min neighbours
-        min_neighbours = st.number_input(
-            "Min. Similar Neighbours",
-            min_value=0, max_value=10, value=0, step=1,
-            key="filter_min_neighbours",
-        )
+        action_opts = ["all", "unreviewed"] + REVIEW_ACTIONS
+        reviewer_action = st.selectbox("Reviewer action", action_opts, key="filter_reviewer_action")
 
         st.markdown("---")
         st.markdown("### Sort")
         sort_by = st.radio(
             "Sort by",
-            ["Confidence (high first)", "Confidence (low first)", "Similarity"],
+            [
+                "Triage priority (severity → novelty → confidence)",
+                "Confidence (high first)",
+                "Confidence (low first)",
+                "Severity (high first)",
+            ],
             key="filter_sort",
         )
 
@@ -59,19 +57,20 @@ def render_sidebar_filters(store) -> list:
         "confidence_range": confidence_range,
         "tags": selected_tags,
         "annotation_state": annotation_state,
-        "min_neighbours": min_neighbours if min_neighbours > 0 else None,
         "reviewer_action": reviewer_action,
     }
 
     events = store.get_filtered_events(filters)
 
-    if sort_by == "Confidence (low first)":
+    if sort_by.startswith("Triage"):
+        events = triage_sort(events)
+    elif sort_by == "Confidence (low first)":
         events.sort(key=lambda e: e.agent_decision.confidence)
     elif sort_by == "Confidence (high first)":
         events.sort(key=lambda e: e.agent_decision.confidence, reverse=True)
-    elif sort_by == "Similarity":
+    elif sort_by.startswith("Severity"):
         events.sort(
-            key=lambda e: max((n.similarity_score for n in e.retrieved_neighbours), default=0),
+            key=lambda e: (e.failure_diagnosis.severity if e.failure_diagnosis else 0.0),
             reverse=True,
         )
 

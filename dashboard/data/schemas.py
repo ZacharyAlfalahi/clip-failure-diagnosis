@@ -26,10 +26,11 @@ class TagProposal(BaseModel):
     @field_validator("proposed_tags")
     @classmethod
     def tags_in_vocabulary(cls, v: list[str]) -> list[str]:
-        invalid = [t for t in v if t not in CONTROLLED_VOCABULARY]
-        if invalid:
-            raise ValueError(f"Tags not in controlled vocabulary: {invalid}")
-        return v
+        # Drop tags outside the controlled vocabulary. The LLM occasionally
+        # invents labels (e.g. MULTI_MODEL_DISAGREEMENT); dropping them keeps
+        # the dashboard usable without silently corrupting data — the ingestion
+        # layer is the right place to normalise.
+        return [t for t in v if t in CONTROLLED_VOCABULARY]
 
 
 class RetrievedNeighbour(BaseModel):
@@ -61,20 +62,22 @@ class QualityResult(BaseModel):
     metrics: ImageQuality = Field(default_factory=ImageQuality)
 
 
-class DuplicationResult(BaseModel):
-    """ Stage 2 output."""
+class RetrievalRouteResult(BaseModel):
+    """ Stage 2 output — classifies the RAG retrieval outcome."""
     status: str = "pass"
     cluster_id: Optional[str] = None
     max_similarity: float = 0.0
     avg_similarity: float = 0.0
     num_above_threshold: int = 0
+    route: str = "low_similarity"
+    history_cos_sim: Optional[float] = None
 
-    @field_validator("status")
+    @field_validator("route")
     @classmethod
-    def valid_status(cls, v: str) -> str:
-        allowed = {"pass", "near_duplicate", "rare_case"}
+    def valid_route(cls, v: str) -> str:
+        allowed = {"history", "llm", "low_similarity"}
         if v not in allowed:
-            raise ValueError(f"Invalid duplication status: {v}. Must be one of {allowed}")
+            raise ValueError(f"Invalid retrieval route: {v}. Must be one of {allowed}")
         return v
 
 
@@ -99,8 +102,11 @@ class AgentDecision(BaseModel):
     decision: str = "send_to_review"
     confidence: float = Field(default=0.5, ge=0.0, le=1.0)
     reasoning: str = ""
+    llm_confidence: float = Field(default=0.0, ge=0.0, le=1.0)
+    quality_score: float = Field(default=0.0, ge=0.0, le=1.0)
+    evidence_strength: float = Field(default=0.0, ge=0.0, le=1.0)
     quality_check: QualityResult = Field(default_factory=QualityResult)
-    duplication_check: DuplicationResult = Field(default_factory=DuplicationResult)
+    retrieval_route: RetrievalRouteResult = Field(default_factory=RetrievalRouteResult)
     tag_trust: TagTrustResult = Field(default_factory=TagTrustResult)
 
     @field_validator("decision")
@@ -226,7 +232,7 @@ class Event(BaseModel):
     def valid_state(cls, v: str) -> str:
         valid = {
             "pending", "auto_accepted", "human_review", "edge_case",
-            "reviewed", "discarded", "near_duplicate", "rare_case",
+            "reviewed", "discarded",
             "auto_failure_tagged", "novel_failure", "failure_confirmed",
         }
         if v not in valid:

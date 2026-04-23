@@ -2,7 +2,7 @@
 
 Pipeline stages:
   1. Quality Gate — checks resolution + detection coverage
-  2. Duplication Check — flags near-duplicates and rare cases
+  2. Retrieval Route — classifies the RAG outcome (history / llm / low_similarity)
   3. Tag Trust — evaluates LLM confidence + tag agreement
 """
 
@@ -12,14 +12,12 @@ from dashboard.config import (
     AGENT_W_EVIDENCE_STRENGTH,
     AGENT_W_LLM_CONFIDENCE,
     AGENT_W_QUALITY_SCORE,
-    DUPLICATE_THRESHOLD,
     LLM_W_SIMILARITY,
     LLM_W_TAG_AGREEMENT,
     QUALITY_MAX_COVERAGE,
     QUALITY_MIN_COVERAGE,
     QUALITY_MIN_HEIGHT,
     QUALITY_MIN_WIDTH,
-    RARE_THRESHOLD,
     SEV_W_CONFIDENCE_GAP,
     SEV_W_FREQUENCY,
     SEV_W_IMPACT,
@@ -119,54 +117,46 @@ def run_quality_gate(quality_metrics: dict, features: dict) -> tuple[bool, str]:
 
 
 # ---------------------------------------------------------------------------
-# Stage 2: Duplication Check
+# Stage 2: Retrieval Route
 # ---------------------------------------------------------------------------
 
-def run_duplication_check(
+def run_retrieval_route(
     neighbours: list[dict],
-    cluster_id: str | None = None,
+    history_hit: bool = False,
+    history_cos_sim: float | None = None,
 ) -> dict:
-    """ Check for near-duplicates and rare cases.
+    """ Classify the RAG retrieval outcome into one of three routes that
+    mirror the real pipeline:
 
-    Args:
-        neighbours: list of neighbour dicts with 'similarity_score' key
-        cluster_id: if this event belongs to a known duplicate cluster
+      - "history":        tags inherited from tag_history.pkl (cos_sim >= TAG_HISTORY_THRESHOLD)
+      - "llm":            top retrieval similarity >= THRESHOLD, sent to LLM
+      - "low_similarity": no neighbour above THRESHOLD; no tagging
+
+    Returns a shape compatible with the existing `duplication_check` field
+    in the dashboard event schema so persisted events keep loading.
     """
     if not neighbours:
         return {
-            "status": "rare_case",
+            "status": "pass",
             "cluster_id": None,
             "max_similarity": 0.0,
             "avg_similarity": 0.0,
             "num_above_threshold": 0,
+            "route": "low_similarity",
+            "history_cos_sim": history_cos_sim,
         }
 
     similarities = [n["similarity_score"] for n in neighbours]
     max_sim = max(similarities)
     avg_sim = sum(similarities) / len(similarities)
-    num_above = sum(1 for s in similarities if s >= DUPLICATE_THRESHOLD)
+    num_above = sum(1 for s in similarities if s >= root_config.THRESHOLD)
 
-    if num_above > 0 or cluster_id is not None:
-        # Auto-generate a cluster label from the closest neighbour if none given
-        if cluster_id is None and num_above > 0:
-            best = max(neighbours, key=lambda n: n["similarity_score"])
-            cluster_id = f"dup_{best.get('event_id', 'unknown')}"
-        return {
-            "status": "near_duplicate",
-            "cluster_id": cluster_id,
-            "max_similarity": round(max_sim, 3),
-            "avg_similarity": round(avg_sim, 3),
-            "num_above_threshold": num_above,
-        }
-
-    if max_sim < RARE_THRESHOLD and len(neighbours) < 2:
-        return {
-            "status": "rare_case",
-            "cluster_id": None,
-            "max_similarity": round(max_sim, 3),
-            "avg_similarity": round(avg_sim, 3),
-            "num_above_threshold": 0,
-        }
+    if history_hit and history_cos_sim is not None and history_cos_sim >= root_config.TAG_HISTORY_THRESHOLD:
+        route = "history"
+    elif max_sim >= root_config.THRESHOLD:
+        route = "llm"
+    else:
+        route = "low_similarity"
 
     return {
         "status": "pass",
@@ -174,6 +164,8 @@ def run_duplication_check(
         "max_similarity": round(max_sim, 3),
         "avg_similarity": round(avg_sim, 3),
         "num_above_threshold": num_above,
+        "route": route,
+        "history_cos_sim": history_cos_sim,
     }
 
 
@@ -253,23 +245,17 @@ def run_tag_trust(confidence: float, tag_agreement: float) -> dict:
 
 def derive_final_decision(
     quality_result: dict,
-    duplication_result: dict,
+    retrieval_result: dict,
     tag_trust_result: dict,
 ) -> tuple[str, str]:
     """ Derive the final agent decision from the 3 pipeline stages."""
     if not quality_result["passed"]:
         return "discard", quality_result["reason"]
 
-    if duplication_result["status"] == "near_duplicate":
+    if retrieval_result.get("route") == "low_similarity":
         return "send_to_review", (
-            f"Near-duplicate detected (max similarity: {duplication_result['max_similarity']:.2f}). "
-            f"Part of {duplication_result['cluster_id']}. Human review required to decide which to keep."
-        )
-
-    if duplication_result["status"] == "rare_case":
-        return "send_to_review", (
-            f"Rare case — few similar images found (max similarity: {duplication_result['max_similarity']:.2f}). "
-            "Human review required to assess value."
+            f"Low retrieval similarity (max={retrieval_result['max_similarity']:.2f} < "
+            f"THRESHOLD={root_config.THRESHOLD}). No confident RAG evidence — human review required."
         )
 
     if tag_trust_result["status"] == "auto_accept":
@@ -283,16 +269,14 @@ def derive_final_decision(
 
 def derive_annotation_state(
     quality_result: dict,
-    duplication_result: dict,
+    retrieval_result: dict,
     tag_trust_result: dict,
 ) -> str:
     """ Map pipeline results to annotation state."""
     if not quality_result["passed"]:
         return "human_review"
-    if duplication_result["status"] == "near_duplicate":
-        return "near_duplicate"
-    if duplication_result["status"] == "rare_case":
-        return "rare_case"
+    if retrieval_result.get("route") == "low_similarity":
+        return "human_review"
     if tag_trust_result["status"] == "auto_accept":
         return "auto_accepted"
     return "human_review"
@@ -308,7 +292,8 @@ def run_agent_pipeline(
     neighbours: list[dict],
     proposed_tags: list[str],
     neighbour_tag_data: list[dict],
-    cluster_id: str | None = None,
+    history_hit: bool = False,
+    history_cos_sim: float | None = None,
 ) -> dict:
     """ Run the complete 3-stage agent pipeline and return the full decision dict.
 
@@ -322,18 +307,22 @@ def run_agent_pipeline(
         "metrics": quality_metrics,
     }
 
-    # Stage 2: Duplication Check
-    duplication_result = run_duplication_check(neighbours, cluster_id)
+    # Stage 2: Retrieval Route
+    retrieval_result = run_retrieval_route(
+        neighbours,
+        history_hit=history_hit,
+        history_cos_sim=history_cos_sim,
+    )
 
     # Stage 3: Tag Trust (with derived LLM confidence)
-    avg_sim = duplication_result["avg_similarity"]
+    avg_sim = retrieval_result["avg_similarity"]
     tag_agreement = compute_tag_agreement(proposed_tags, neighbour_tag_data)
     llm_confidence = compute_llm_confidence(avg_sim, tag_agreement)
     tag_trust_result = run_tag_trust(llm_confidence, tag_agreement)
 
     # Final decision
-    decision, reasoning = derive_final_decision(quality_result, duplication_result, tag_trust_result)
-    state = derive_annotation_state(quality_result, duplication_result, tag_trust_result)
+    decision, reasoning = derive_final_decision(quality_result, retrieval_result, tag_trust_result)
+    state = derive_annotation_state(quality_result, retrieval_result, tag_trust_result)
 
     # Agent confidence
     agent_confidence = compute_agent_confidence(
@@ -343,15 +332,22 @@ def run_agent_pipeline(
         avg_similarity=avg_sim,
     )
 
+    # Evidence strength and quality score are exposed for the detail-page
+    # confidence decomposition view.
+    q_score = compute_quality_score(quality_result)
+    e_strength = compute_evidence_strength(len(neighbours), avg_sim)
+
     return {
         "decision": decision,
         "confidence": agent_confidence,
         "reasoning": reasoning,
         "quality_check": quality_result,
-        "duplication_check": duplication_result,
+        "retrieval_route": retrieval_result,
         "tag_trust": tag_trust_result,
         "annotation_state": state,
         "llm_confidence": llm_confidence,
+        "quality_score": q_score,
+        "evidence_strength": e_strength,
     }
 
 

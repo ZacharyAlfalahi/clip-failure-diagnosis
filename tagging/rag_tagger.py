@@ -284,17 +284,21 @@ def diagnose_failure(
     import config as _config
     if model is None:
         model = _config.LLM_MODEL_NAME
-    prompt = build_failure_prompt(query_event, failure_neighbours, contrastive_neighbours)
+    base_prompt = build_failure_prompt(query_event, failure_neighbours, contrastive_neighbours)
+    allowed = ", ".join(FailureModeTag.values())
 
     valid_failure_ids = {n["image_path"] for n in failure_neighbours}
     valid_contrastive_ids = {n["image_path"] for n in contrastive_neighbours}
 
     last_error = None
-    for attempt in range(1, max_retries + 1):
+    prompt = base_prompt
+    # Use at least 3 attempts so vocabulary drift gets an extra regeneration
+    attempts = max(max_retries, 3)
+    for attempt in range(1, attempts + 1):
         raw_response = generate(
             prompt=prompt,
             model=model,
-            temperature=0.1 * attempt,
+            temperature=0.05 * attempt,
         )
 
         try:
@@ -304,10 +308,16 @@ def diagnose_failure(
             return result
         except ValueError as e:
             last_error = e
-            print(f"Validation failed (attempt {attempt}/{max_retries}): {e}")
+            print(f"Validation failed (attempt {attempt}/{attempts}): {e}")
+            # Regenerate with a stricter vocabulary reminder
+            prompt = (
+                f"{base_prompt}\n\n"
+                f"IMPORTANT: the previous response was rejected with: {e}. "
+                f"The ONLY valid tags are: {allowed}. Do NOT invent new tags."
+            )
 
     raise RuntimeError(
-        f"Failure diagnosis failed validation after {max_retries} attempts. "
+        f"Failure diagnosis failed validation after {attempts} attempts. "
         f"Last error: {last_error}"
     )
 

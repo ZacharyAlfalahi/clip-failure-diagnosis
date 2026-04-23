@@ -12,6 +12,24 @@ import re
 from pathlib import Path
 
 from dashboard.agent import run_agent_pipeline, run_failure_agent_pipeline
+from dashboard.config import CONTROLLED_VOCABULARY
+
+
+def _sanitise_tags(tags: list[str] | None, origin: str, event_id: str) -> list[str]:
+    """ Drop tags outside the controlled vocabulary and log once per event.
+
+    We accept stored batch_results.json that predates the current taxonomy and
+    surface the drift so the practitioner sees the LLM misbehaved. New pipeline
+    runs use an additional retry at the LLM layer (see tagging/rag_tagger.py).
+    """
+    if not tags:
+        return []
+    valid, invalid = [], []
+    for t in tags:
+        (valid if t in CONTROLLED_VOCABULARY else invalid).append(t)
+    if invalid:
+        print(f"  [WARN] {event_id} {origin} dropped out-of-vocabulary tags: {invalid}")
+    return valid
 
 
 # ---------------------------------------------------------------------------
@@ -185,8 +203,13 @@ def convert(batch: dict, metadata: dict) -> list[dict]:
                 "coco_image_id": n_coco,
             })
 
-        # Proposed tags
-        proposed = (tag_proposal_raw or {}).get("proposed_tags", [])
+        # Proposed tags (normalised to the controlled vocabulary)
+        event_id = r.get("event_id", "")
+        proposed = _sanitise_tags(
+            (tag_proposal_raw or {}).get("proposed_tags", []),
+            origin="tag_proposal",
+            event_id=event_id,
+        )
 
         # Build neighbour tag data for tag agreement computation
         neighbour_tag_data = []
@@ -196,15 +219,9 @@ def convert(batch: dict, metadata: dict) -> list[dict]:
             if n_tags:
                 neighbour_tag_data.append({"proposed_tags": n_tags})
 
-        # For history hits, synthesise a high-similarity neighbour so
-        # the agent pipeline sees the history cos_sim
+        # Pull history inheritance signal directly from the pipeline provenance
         history_cos_sim = provenance.get("history_cos_sim")
-        if history_cos_sim is not None and not neighbours:
-            neighbours = [{
-                "event_id": provenance.get("history_source", "unknown"),
-                "similarity_score": float(history_cos_sim),
-                "features": features,
-            }]
+        history_hit = history_cos_sim is not None
 
         # Run the agent pipeline — all decision logic lives here
         result = run_agent_pipeline(
@@ -213,7 +230,8 @@ def convert(batch: dict, metadata: dict) -> list[dict]:
             neighbours=neighbours,
             proposed_tags=proposed,
             neighbour_tag_data=neighbour_tag_data,
-            cluster_id=None,
+            history_hit=history_hit,
+            history_cos_sim=float(history_cos_sim) if history_cos_sim is not None else None,
         )
 
         # If failure auditing fields present, use failure agent pipeline
@@ -261,10 +279,20 @@ def convert(batch: dict, metadata: dict) -> list[dict]:
         }
 
         # Auto-accepted events get their tags confirmed
-        tags = r.get("tags") or []
+        tags = _sanitise_tags(r.get("tags") or [], origin="tags", event_id=event_id)
         ann_state = result["annotation_state"]
         if ann_state == "auto_accepted" and not tags:
             tags = proposed
+
+        # Sanitise failure diagnosis tags
+        failure_diagnosis_clean = None
+        if failure_diagnosis_raw:
+            fd_tags = _sanitise_tags(
+                failure_diagnosis_raw.get("failure_tags", []),
+                origin="failure_diagnosis",
+                event_id=event_id,
+            )
+            failure_diagnosis_clean = {**failure_diagnosis_raw, "failure_tags": fd_tags}
 
         event = {
             "event_id":      r.get("event_id", ""),
@@ -280,14 +308,17 @@ def convert(batch: dict, metadata: dict) -> list[dict]:
                 "decision": result["decision"],
                 "confidence": result["confidence"],
                 "reasoning": result["reasoning"],
+                "llm_confidence": result["llm_confidence"],
+                "quality_score": result["quality_score"],
+                "evidence_strength": result["evidence_strength"],
                 "quality_check": result["quality_check"],
-                "duplication_check": result["duplication_check"],
+                "retrieval_route": result["retrieval_route"],
                 "tag_trust": result["tag_trust"],
             },
             # Failure auditing fields (optional)
             "model_signals": r.get("model_signals"),
             "cross_model_disagreement": r.get("cross_model_disagreement"),
-            "failure_diagnosis": r.get("failure_diagnosis"),
+            "failure_diagnosis": failure_diagnosis_clean,
         }
         events.append(event)
 

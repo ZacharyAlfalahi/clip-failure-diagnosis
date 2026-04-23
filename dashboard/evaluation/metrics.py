@@ -106,8 +106,6 @@ def compute_all_metrics(
         "agent_decisions": agent_decision_distribution(events),
         "confidence_calibration": confidence_calibration(events, actions),
         "per_tag_precision_recall": per_tag_precision_recall(events, actions),
-        "duplicate_detection": duplicate_detection_rate(events, actions),
-        "rare_case_identification": rare_case_identification(events, actions),
     }
 
 
@@ -178,51 +176,6 @@ def per_tag_precision_recall(
             "true_positive": tp,
         }
     return result
-
-
-def duplicate_detection_rate(
-    events: list[Event],
-    actions: list[ReviewAction],
-) -> dict:
-    """ How well does the system flag near-duplicate events?"""
-    approved_ids = {a.event_id for a in actions if a.action == "approved"}
-    discarded_ids = {a.event_id for a in actions if a.action == "discarded"}
-    reviewed_ids = approved_ids | discarded_ids | {a.event_id for a in actions if a.action == "modified"}
-
-    flagged = [e for e in events if e.annotation_state in ("near_duplicate",)]
-    flagged_reviewed = [e for e in flagged if e.event_id in reviewed_ids]
-    confirmed = [e for e in flagged_reviewed if e.event_id in approved_ids]
-
-    total = len(flagged_reviewed)
-    return {
-        "total_flagged": len(flagged),
-        "reviewed": total,
-        "confirmed": len(confirmed),
-        "rejected": total - len(confirmed),
-        "confirmation_rate": round(len(confirmed) / max(total, 1), 4),
-    }
-
-
-def rare_case_identification(
-    events: list[Event],
-    actions: list[ReviewAction],
-) -> dict:
-    """ Precision/recall for rare-case identification."""
-    approved_ids = {a.event_id for a in actions if a.action == "approved"}
-    reviewed_ids = {a.event_id for a in actions}
-
-    flagged = [e for e in events if e.annotation_state == "rare_case"]
-    flagged_reviewed = [e for e in flagged if e.event_id in reviewed_ids]
-    confirmed = [e for e in flagged_reviewed if e.event_id in approved_ids]
-
-    total = len(flagged_reviewed)
-    return {
-        "total_flagged": len(flagged),
-        "reviewed": total,
-        "confirmed": len(confirmed),
-        "rejected": total - len(confirmed),
-        "confirmation_rate": round(len(confirmed) / max(total, 1), 4),
-    }
 
 
 def _state_counts(events: list[Event]) -> dict[str, int]:

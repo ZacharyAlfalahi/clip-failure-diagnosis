@@ -92,8 +92,6 @@ ANNOTATION_STATES = [
     "edge_case",
     "reviewed",
     "discarded",
-    "near_duplicate",
-    "rare_case",
     "auto_failure_tagged",
     "novel_failure",
     "failure_confirmed",
@@ -116,11 +114,20 @@ ANNOTATION_STATE_STYLES = {
     "edge_case": (Colors.WARNING, Colors.WARNING_DIM, "Edge Case"),
     "reviewed": (Colors.ACCENT, Colors.ACCENT_DIM, "Reviewed"),
     "discarded": (Colors.DANGER, Colors.DANGER_DIM, "Discarded"),
-    "near_duplicate": ("#7C3AED", "rgba(124,58,237,0.08)", "Near Duplicate"),
-    "rare_case": ("#0891B2", "rgba(8,145,178,0.08)", "Rare Case"),
     "auto_failure_tagged": (Colors.DANGER, Colors.DANGER_DIM, "Auto Failure Tagged"),
     "novel_failure": ("#7C3AED", "rgba(124,58,237,0.08)", "Novel Failure"),
     "failure_confirmed": (Colors.ACCENT, Colors.ACCENT_DIM, "Failure Confirmed"),
+}
+
+ROUTE_STYLES = {
+    "history": (Colors.SUCCESS, Colors.SUCCESS_DIM, "History Inherited"),
+    "llm": (Colors.ACCENT, Colors.ACCENT_DIM, "LLM (RAG)"),
+    "low_similarity": (Colors.WARNING, Colors.WARNING_DIM, "Low Similarity"),
+    "known_failure": (Colors.DANGER, Colors.DANGER_DIM, "Known Failure"),
+    "rag_diagnosis": (Colors.ACCENT, Colors.ACCENT_DIM, "RAG Diagnosis"),
+    "novel_failure": ("#7C3AED", "rgba(124,58,237,0.08)", "Novel Failure"),
+    "consensus": (Colors.SUCCESS, Colors.SUCCESS_DIM, "Consensus"),
+    "audit_inconclusive": (Colors.WARNING, Colors.WARNING_DIM, "Inconclusive"),
 }
 
 DISCARDED_COLOR = Colors.DANGER
@@ -132,13 +139,25 @@ QUALITY_MIN_HEIGHT = 200
 QUALITY_MIN_COVERAGE = 0.01
 QUALITY_MAX_COVERAGE = 0.95
 
-DUPLICATE_THRESHOLD = 0.96
-RARE_THRESHOLD = 0.35
-
 TAG_CONFIDENCE_HIGH = 0.55
 TAG_CONFIDENCE_LOW = 0.25
 TAG_AGREEMENT_HIGH = 0.4
 TAG_AGREEMENT_LOW = 0.1
+
+
+def get_pipeline_thresholds() -> dict:
+    """ Pull the root pipeline thresholds so the dashboard can display the
+    exact gates the practitioner is operating against."""
+    import config as root_config
+    return {
+        "Retrieval (LLM route)": root_config.THRESHOLD,
+        "Tag history inheritance": root_config.TAG_HISTORY_THRESHOLD,
+        "Known failure cluster": root_config.KNOWN_FAILURE_THRESHOLD,
+        "Novelty cutoff": root_config.NOVELTY_THRESHOLD,
+        "Consensus": root_config.CONSENSUS_THRESHOLD,
+        "Severity escalation": root_config.SEVERITY_ESCALATION_THRESHOLD,
+        "Failure confidence": root_config.FAILURE_CONFIDENCE_THRESHOLD,
+    }
 
 # ---- Agent confidence weights ----
 LLM_W_SIMILARITY = 0.6

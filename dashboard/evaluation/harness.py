@@ -81,12 +81,12 @@ def validate_event(raw_event: dict, all_event_ids: set[str]) -> dict:
             })
 
         # Validate pipeline stage results
-        dup = agent.get("duplication_check", {})
-        dup_status = dup.get("status", "")
-        if dup_status and dup_status not in ("pass", "near_duplicate", "rare_case"):
+        retrieval = agent.get("retrieval_route", {})
+        retrieval_route = retrieval.get("route", "")
+        if retrieval_route and retrieval_route not in ("history", "llm", "low_similarity"):
             report["errors"].append({
-                "check": "duplication_status",
-                "detail": f"Invalid duplication status: {dup_status}",
+                "check": "retrieval_route",
+                "detail": f"Invalid retrieval route: {retrieval_route}",
             })
 
         tt = agent.get("tag_trust", {})

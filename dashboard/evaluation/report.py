@@ -65,7 +65,7 @@ def render_evaluation_report(metrics: dict):
         )
 
     # ---- Row 2: Extended metrics ----
-    col5, col6, col7, col8 = st.columns(4)
+    col5, col6 = st.columns(2)
 
     with col5:
         render_metric_card(
@@ -80,24 +80,6 @@ def render_evaluation_report(metrics: dict):
             f"{metrics['modification_rate'] * 100:.0f}%",
             "Tags changed during review",
             accent=Colors.WARNING,
-        )
-    with col7:
-        dup = metrics.get("duplicate_detection", {})
-        dup_rate = dup.get("confirmation_rate", 0)
-        render_metric_card(
-            "Duplicate Detection",
-            f"{dup_rate * 100:.0f}%",
-            f"{dup.get('confirmed', 0)}/{dup.get('reviewed', 0)} confirmed",
-            accent=Colors.ACCENT,
-        )
-    with col8:
-        rare = metrics.get("rare_case_identification", {})
-        rare_rate = rare.get("confirmation_rate", 0)
-        render_metric_card(
-            "Rare Case ID",
-            f"{rare_rate * 100:.0f}%",
-            f"{rare.get('confirmed', 0)}/{rare.get('reviewed', 0)} confirmed",
-            accent=Colors.ACCENT,
         )
 
     st.markdown('<div class="divider"></div>', unsafe_allow_html=True)
@@ -143,8 +125,9 @@ def render_evaluation_report(metrics: dict):
             "reviewed": Colors.text_secondary(),
             "pending": Colors.text_tertiary(),
             "discarded": Colors.DANGER,
-            "near_duplicate": Colors.WARNING,
-            "rare_case": Colors.ACCENT,
+            "auto_failure_tagged": Colors.DANGER,
+            "novel_failure": "#7C3AED",
+            "failure_confirmed": Colors.ACCENT,
         }
         rows_html = ""
         for state, count in sorted(states.items(), key=lambda x: -x[1]):

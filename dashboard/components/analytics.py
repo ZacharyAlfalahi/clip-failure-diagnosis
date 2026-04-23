@@ -1,41 +1,52 @@
-""" Analytics tab — per-model failure breakdown and metrics."""
+""" Analytics tab — batch KPIs, per-model failure attribution, routes."""
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 
 import streamlit as st
 
 from dashboard.config import CONTROLLED_VOCABULARY, Colors, Typography
 
+try:
+    from schemas import FAILURE_TAG_DEFINITIONS
+except ImportError:  # fallback for environments where root schemas isn't on path
+    FAILURE_TAG_DEFINITIONS = {}
+
+
+def _models_for_tag(tag: str) -> list[str]:
+    meta = FAILURE_TAG_DEFINITIONS.get(tag, {})
+    return meta.get("models", [])
+
 
 def render_analytics(events: list, actions: list) -> None:
-    """ Render the Analytics tab with failure breakdown and metrics."""
     st.markdown(
         f'<div style="margin-bottom:8px;"><span class="section-title">Analytics</span></div>',
         unsafe_allow_html=True,
     )
 
-    # Separate failure vs non-failure
-    failure_events = [e for e in events if e.failure_diagnosis is not None]
     total = len(events)
-    failure_count = len(failure_events)
+    failure_events = [e for e in events if e.failure_diagnosis is not None]
+    auto_tagged = sum(
+        1 for e in events
+        if e.annotation_state in ("auto_accepted", "auto_failure_tagged")
+    )
+    human = sum(
+        1 for e in events
+        if e.annotation_state in ("human_review", "novel_failure", "edge_case")
+    )
 
-    # Top-level metrics
     cols = st.columns(4)
     with cols[0]:
-        st.metric("Total Events", total)
+        st.metric("Total events", total)
     with cols[1]:
-        st.metric("Failure Candidates", failure_count)
+        st.metric("Failure candidates", len(failure_events))
     with cols[2]:
-        rate = failure_count / max(total, 1) * 100
-        st.metric("Failure Rate", f"{rate:.1f}%")
+        rate = len(failure_events) / max(total, 1) * 100
+        st.metric("Failure rate", f"{rate:.1f}%")
     with cols[3]:
-        auto_tagged = sum(
-            1 for e in events if e.annotation_state == "auto_failure_tagged"
-        )
-        workload_reduction = auto_tagged / max(failure_count, 1) * 100
-        st.metric("Auto-Tagged", f"{workload_reduction:.0f}%")
+        reduction = auto_tagged / max(total, 1) * 100
+        st.metric("Auto-tagged", f"{reduction:.0f}%")
 
     st.markdown("---")
 
@@ -43,93 +54,66 @@ def render_analytics(events: list, actions: list) -> None:
         st.info("No failure data available yet. Run the audit pipeline first.")
         return
 
-    # Per-failure-mode breakdown
-    st.subheader("Failures by Mode")
-    tag_counts = Counter()
+    # ---- Per-model failure attribution ----
+    st.subheader("Per-model failure attribution")
+    st.caption(
+        "Each failure tag is attributed to the model(s) whose signal triggered it. "
+        "Use this to decide which model is driving the most failures."
+    )
+
+    model_by_tag: dict[str, Counter] = defaultdict(Counter)
+    tag_counts: Counter = Counter()
     for e in failure_events:
-        if e.failure_diagnosis:
-            for tag in e.failure_diagnosis.failure_tags:
-                tag_counts[tag] += 1
+        diag = e.failure_diagnosis
+        if not diag:
+            continue
+        for tag in diag.failure_tags:
+            tag_counts[tag] += 1
+            for model in _models_for_tag(tag):
+                model_by_tag[tag][model] += 1
 
     if tag_counts:
         import pandas as pd
-        df = pd.DataFrame(
-            [(tag, count) for tag, count in tag_counts.most_common()],
-            columns=["Failure Mode", "Count"],
-        )
-        st.bar_chart(df.set_index("Failure Mode"))
+        all_models = sorted({m for counters in model_by_tag.values() for m in counters})
+        rows = []
+        for tag, count in tag_counts.most_common():
+            row = {"Failure Mode": tag, "Total": count}
+            for m in all_models:
+                row[m] = model_by_tag[tag].get(m, 0)
+            rows.append(row)
+        df = pd.DataFrame(rows)
+        if all_models:
+            st.bar_chart(df.set_index("Failure Mode")[all_models])
+        st.dataframe(df, use_container_width=True, hide_index=True)
 
-    # Model confidence distributions
-    st.subheader("Model Confidence Distributions")
-    clip_confs = []
-    sam_confs = []
-    for e in failure_events:
-        if e.model_signals:
-            clip_confs.append(e.model_signals.clip_confidence)
-            sam_confs.append(e.model_signals.sam_iou_score)
-
-    if clip_confs:
-        import pandas as pd
-        conf_df = pd.DataFrame({
-            "CLIP": clip_confs,
-            "SAM": sam_confs,
-        })
-        st.bar_chart(conf_df)
-
-    # GroundingDINO signals
-    dino_events = [
-        e for e in failure_events
-        if e.model_signals and e.model_signals.dino_detection_confidence is not None
-    ]
-    if dino_events:
-        st.subheader("GroundingDINO Signals")
-        import pandas as pd
-
-        dino_confs = [e.model_signals.dino_detection_confidence for e in dino_events]
-        dino_counts = [e.model_signals.dino_detection_count or 0 for e in dino_events]
-        dino_agree = [e.model_signals.dino_clip_label_agreement or 0.0 for e in dino_events]
-
-        dino_cols = st.columns(3)
-        with dino_cols[0]:
-            st.metric("Avg Det. Confidence", f"{sum(dino_confs)/len(dino_confs):.3f}")
-        with dino_cols[1]:
-            st.metric("Avg Det. Count", f"{sum(dino_counts)/len(dino_counts):.1f}")
-        with dino_cols[2]:
-            st.metric("Avg Label Agreement", f"{sum(dino_agree)/len(dino_agree):.3f}")
-
-        dino_df = pd.DataFrame({
-            "Detection Confidence": dino_confs,
-            "Label Agreement": dino_agree,
-        })
-        st.bar_chart(dino_df)
-
-    # Annotation state breakdown
-    st.subheader("Annotation States")
-    state_counts = Counter(e.annotation_state for e in events)
-    if state_counts:
-        import pandas as pd
-        state_df = pd.DataFrame(
-            [(state, count) for state, count in state_counts.most_common()],
-            columns=["State", "Count"],
-        )
-        st.dataframe(state_df, use_container_width=True, hide_index=True)
-
-    # Route breakdown for failures
-    st.subheader("Failure Routes")
+    # ---- Failure routes ----
+    st.subheader("Failure routes")
     route_counts = Counter()
     for e in failure_events:
-        if e.failure_diagnosis and e.failure_diagnosis.route:
-            route_counts[e.failure_diagnosis.route] += 1
+        diag = e.failure_diagnosis
+        if diag and diag.route:
+            route_counts[diag.route] += 1
     if route_counts:
         import pandas as pd
-        route_df = pd.DataFrame(
+        df = pd.DataFrame(
             [(route, count) for route, count in route_counts.most_common()],
             columns=["Route", "Count"],
         )
-        st.dataframe(route_df, use_container_width=True, hide_index=True)
+        st.dataframe(df, use_container_width=True, hide_index=True)
 
-    # Human acceptance rate
-    st.subheader("Review Actions")
+    # ---- Annotation states ----
+    st.subheader("Annotation states")
+    state_counts = Counter(e.annotation_state for e in events)
+    if state_counts:
+        import pandas as pd
+        df = pd.DataFrame(
+            [(state, count) for state, count in state_counts.most_common()],
+            columns=["State", "Count"],
+        )
+        st.dataframe(df, use_container_width=True, hide_index=True)
+
+    # ---- Reviewer acceptance ----
+    st.subheader("Reviewer actions")
     if actions:
         action_counts = Counter(a.action for a in actions)
         total_actions = len(actions)
@@ -137,10 +121,10 @@ def render_analytics(events: list, actions: list) -> None:
         acceptance_rate = approved / max(total_actions, 1) * 100
         rev_cols = st.columns(3)
         with rev_cols[0]:
-            st.metric("Total Reviews", total_actions)
+            st.metric("Total reviews", total_actions)
         with rev_cols[1]:
             st.metric("Approved", approved)
         with rev_cols[2]:
-            st.metric("Acceptance Rate", f"{acceptance_rate:.1f}%")
+            st.metric("Acceptance rate", f"{acceptance_rate:.1f}%")
     else:
         st.info("No review actions yet.")

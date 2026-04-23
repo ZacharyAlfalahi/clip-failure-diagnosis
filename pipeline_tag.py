@@ -87,22 +87,30 @@ def _build_query_event(query_image_path: str, img_data: dict | None) -> EventSum
     )
 
 
-def _tag_with_llm(query_event: EventSummary, neighbours: list, max_retries: int = 2) -> TaggingResult:
+def _tag_with_llm(query_event: EventSummary, neighbours: list, max_retries: int = 3) -> TaggingResult:
     valid_neighbour_ids = {n.event.image_id for n in neighbours}
-    prompt = build_prompt(query_event, neighbours)
+    base_prompt = build_prompt(query_event, neighbours)
+    allowed = ", ".join(AllowedTag.values())
 
     last_error = None
+    prompt = base_prompt
     for attempt in range(1, max_retries + 1):
         raw_response = llm_generate(
             prompt=prompt,
             model=config.LLM_MODEL_NAME,
-            temperature=0.1 * attempt,
+            temperature=0.05 * attempt,
         )
         try:
             return validate_llm_output(raw_response, valid_neighbour_ids)
         except ValueError as e:
             last_error = e
             print(f"  Validation failed (attempt {attempt}/{max_retries}): {e}")
+            # Reinforce vocabulary constraint on each retry
+            prompt = (
+                f"{base_prompt}\n\n"
+                f"IMPORTANT: the previous response was rejected with: {e}. "
+                f"The ONLY valid tags are: {allowed}. Do NOT invent new tags."
+            )
 
     raise RuntimeError(
         f"LLM output failed validation after {max_retries} attempts. Last error: {last_error}"
