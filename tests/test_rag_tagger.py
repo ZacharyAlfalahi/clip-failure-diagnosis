@@ -46,7 +46,7 @@ def query_event() -> EventSummary:
             sam_fragmentation_index=3.5,
         ),
         disagreement=CrossModelDisagreement(
-            clip_sam_boundary_disagreement=1.0,
+            scene_consistency_score=0.0,
             all_model_consensus=False,
         ),
     )
@@ -57,14 +57,14 @@ def failure_neighbours() -> list[dict]:
     return [
         {
             "image_path": "images/fail_1.jpg",
-            "tags": ["OUT_OF_DISTRIBUTION"],
+            "tags": ["ZERO_SHOT_CONFUSION"],
             "severity": 0.9,
             "signals": {"clip_confidence": 0.2, "dino_detection_confidence": 0.3},
             "similarity": 0.88,
         },
         {
             "image_path": "images/fail_2.jpg",
-            "tags": ["BOUNDARY_FAILURE"],
+            "tags": ["BOUNDARY_AMBIGUITY"],
             "severity": 0.7,
             "signals": {"clip_confidence": 0.4, "sam_iou_score": 0.2},
             "similarity": 0.82,
@@ -95,12 +95,12 @@ def _valid_llm_json(
 ) -> str:
     """ Build a valid LLM JSON response with sensible defaults."""
     return json.dumps({
-        "tags": ["OUT_OF_DISTRIBUTION"] if tags is _SENTINEL else tags,
+        "tags": ["ZERO_SHOT_CONFUSION"] if tags is _SENTINEL else tags,
         "evidence_ids": ["images/fail_1.jpg"] if evidence_ids is _SENTINEL else evidence_ids,
         "contrastive_ids": [] if contrastive_ids is _SENTINEL else contrastive_ids,
         "causal_summary": (
             "The image shows low CLIP confidence and high entropy, "
-            "consistent with an out-of-distribution input."
+            "consistent with a zero-shot confusion failure on an out-of-distribution input."
         ) if causal_summary is _SENTINEL else causal_summary,
         "schema_version": SCHEMA_VERSION if schema_version is _SENTINEL else schema_version,
     })
@@ -132,7 +132,7 @@ class TestBuildFailurePrompt:
         )
         assert "fail_1.jpg" in prompt
         assert "fail_2.jpg" in prompt
-        assert "OUT_OF_DISTRIBUTION" in prompt
+        assert "ZERO_SHOT_CONFUSION" in prompt
 
     def test_empty_failure_neighbours(self, query_event, contrastive_neighbours) -> None:
         prompt = rag_tagger.build_failure_prompt(query_event, [], contrastive_neighbours)
@@ -166,7 +166,7 @@ class TestValidateFailureOutput:
         result = rag_tagger.validate_failure_output(
             raw, {"images/fail_1.jpg"}, set(),
         )
-        assert result.tags == ["OUT_OF_DISTRIBUTION"]
+        assert result.tags == ["ZERO_SHOT_CONFUSION"]
         assert result.evidence_ids == ["images/fail_1.jpg"]
         assert result.contrastive_ids == []
         assert result.schema_version == SCHEMA_VERSION
@@ -245,7 +245,7 @@ class TestDiagnoseFailure:
         result = rag_tagger.diagnose_failure(
             query_event, failure_neighbours, contrastive_neighbours,
         )
-        assert result.tags == ["OUT_OF_DISTRIBUTION"]
+        assert result.tags == ["ZERO_SHOT_CONFUSION"]
         mock_generate.assert_called_once()
 
     @patch("tagging.rag_tagger.generate")
@@ -259,7 +259,7 @@ class TestDiagnoseFailure:
         result = rag_tagger.diagnose_failure(
             query_event, failure_neighbours, contrastive_neighbours, max_retries=2,
         )
-        assert result.tags == ["OUT_OF_DISTRIBUTION"]
+        assert result.tags == ["ZERO_SHOT_CONFUSION"]
         assert mock_generate.call_count == 2
 
     @patch("tagging.rag_tagger.generate")

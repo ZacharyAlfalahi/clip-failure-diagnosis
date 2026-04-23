@@ -8,6 +8,7 @@ images/
 
 # Pickle data files
 *.pkl*
+*.meta
 
 # SAM/DINO files
 *.pth
@@ -18,10 +19,13 @@ images/
 # Python
 __pycache__/
 *.pyc
+*.pyo
+.pytest_cache/
 
 # Virtual environments
 venv/
 .venv/
+.venv-1/
 .env
 
 # IDE

@@ -160,52 +160,53 @@ class TestExtractSamSignals:
 class TestDisagreementMatrix:
 
     def test_full_agreement(self) -> None:
-        from inference.model_runner import compute_disagreement_matrix
+        from inference.model_runner import compute_scene_consistency
 
-        # purity=0.9, frag=1.0 → clip_sam = 0.1 * min(1/5, 1) = 0.1 * 0.2 = 0.02
-        result = compute_disagreement_matrix(
-            clip_neighbourhood_purity=0.9,
-            sam_fragmentation_index=1.0,
+        result, intermediates = compute_scene_consistency(
             clip_confidence=0.9,
+            clip_neighbourhood_purity=0.9,
+            sam_mask_count=1,
+            sam_boundary_ambiguity=0.1,
             sam_iou_score=0.9,
         )
-        assert result.clip_sam_boundary_disagreement < 0.1
+        assert result.scene_consistency_score == 1.0
         assert result.all_model_consensus is True
 
     def test_full_disagreement(self) -> None:
-        from inference.model_runner import compute_disagreement_matrix
+        from inference.model_runner import compute_scene_consistency
 
-        # purity=0.2, frag=3.0 → clip_sam = 0.8 * min(3/5, 1) = 0.8 * 0.6 = 0.48
-        result = compute_disagreement_matrix(
-            clip_neighbourhood_purity=0.2,
-            sam_fragmentation_index=3.0,
+        result, intermediates = compute_scene_consistency(
             clip_confidence=0.3,
+            clip_neighbourhood_purity=0.2,
+            sam_mask_count=5,
+            sam_boundary_ambiguity=0.8,
             sam_iou_score=0.3,
         )
-        assert result.clip_sam_boundary_disagreement > 0.0
+        assert result.scene_consistency_score < 0.67
         assert result.all_model_consensus is False
 
     def test_continuous_formula(self) -> None:
-        """ clip_sam_boundary_disagreement uses continuous formula, not binary."""
-        from inference.model_runner import compute_disagreement_matrix
+        """ scene_consistency_score is a float in [0, 1]."""
+        from inference.model_runner import compute_scene_consistency
 
-        result = compute_disagreement_matrix(
-            clip_neighbourhood_purity=0.5,
-            sam_fragmentation_index=2.5,
+        result, intermediates = compute_scene_consistency(
             clip_confidence=0.5,
+            clip_neighbourhood_purity=0.5,
+            sam_mask_count=1,
+            sam_boundary_ambiguity=0.3,
             sam_iou_score=0.5,
         )
-        # 0.5 * min(2.5/5, 1) = 0.5 * 0.5 = 0.25
-        assert abs(result.clip_sam_boundary_disagreement - 0.25) < 1e-5
+        assert 0.0 <= result.scene_consistency_score <= 1.0
 
     def test_no_dino_fields(self) -> None:
         """ Result should have no DINO-related fields."""
-        from inference.model_runner import compute_disagreement_matrix
+        from inference.model_runner import compute_scene_consistency
 
-        result = compute_disagreement_matrix(
-            clip_neighbourhood_purity=0.5,
-            sam_fragmentation_index=1.0,
+        result, _ = compute_scene_consistency(
             clip_confidence=0.5,
+            clip_neighbourhood_purity=0.5,
+            sam_mask_count=1,
+            sam_boundary_ambiguity=0.3,
             sam_iou_score=0.5,
         )
         assert not hasattr(result, "clip_dino_category_disagreement")
@@ -304,7 +305,7 @@ class TestRunSignalExtraction:
             faiss_index=_make_fake_faiss_index(),
             data_dict=_make_fake_data_dict(),
         )
-        assert not hasattr(result.signals, "dino_detection_confidence")
+        assert result.signals.dino_detection_confidence is None
         assert not hasattr(result.signals, "dino_confidence_spread")
 
     def test_graceful_degradation_no_sam(self, tmp_path: Path) -> None:

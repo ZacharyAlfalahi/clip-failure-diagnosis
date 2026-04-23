@@ -386,7 +386,7 @@ def compute_failure_severity(
 
     # impact_proxy: disagreement strength, amplified by low DINO label agreement
     disagree = signals.get("disagreement", {})
-    impact = disagree.get("clip_sam_boundary_disagreement", 0.0)
+    impact = 1.0 - disagree.get("scene_consistency_score", 1.0)
     dino_agreement = signals.get("dino_clip_label_agreement")
     if dino_agreement is not None:
         # Low label agreement (0.0) increases impact; full agreement (1.0) adds nothing

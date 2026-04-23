@@ -19,15 +19,17 @@ class FailureModeTag(str, Enum):
     """ Controlled vocabulary of failure mode tags.
 
     Design principle: every tag must be diagnosable from model signal data
-    alone without subjective interpretation. Six tags, zero overlap.
+    alone without subjective interpretation. Eight tags, zero overlap.
     """
 
-    OUT_OF_DISTRIBUTION = "OUT_OF_DISTRIBUTION"
-    BOUNDARY_FAILURE = "BOUNDARY_FAILURE"
+    ZERO_SHOT_CONFUSION = "ZERO_SHOT_CONFUSION"
+    BOUNDARY_AMBIGUITY = "BOUNDARY_AMBIGUITY"
     FINE_GRAINED_CONFUSION = "FINE_GRAINED_CONFUSION"
     OCCLUSION_FAILURE = "OCCLUSION_FAILURE"
-    SCALE_FAILURE = "SCALE_FAILURE"
-    MULTI_MODEL_DISAGREEMENT = "MULTI_MODEL_DISAGREEMENT"
+    SCALE_MISMATCH = "SCALE_MISMATCH"
+    LOW_TEXTURE_REGION = "LOW_TEXTURE_REGION"
+    LIGHTING_EXTREME = "LIGHTING_EXTREME"
+    CROWDING_FAILURE = "CROWDING_FAILURE"
 
     @classmethod
     def values(cls) -> list[str]:
@@ -40,22 +42,22 @@ AllowedTag = FailureModeTag
 
 # Tag metadata for prompt construction and dashboard display
 FAILURE_TAG_DEFINITIONS: dict[str, dict] = {
-    "OUT_OF_DISTRIBUTION": {
+    "ZERO_SHOT_CONFUSION": {
         "class": "Distribution",
-        "models": ["CLIP", "SAM"],
+        "models": ["CLIP", "DINO"],
         "definition": (
             "Image falls outside the training distribution; all models "
-            "show low confidence and high entropy. Subsumes spurious "
-            "correlation and context dependence cases."
+            "show low confidence and high entropy, indicating the input "
+            "is unrecognised by all encoders."
         ),
     },
-    "BOUNDARY_FAILURE": {
+    "BOUNDARY_AMBIGUITY": {
         "class": "Boundary",
         "models": ["SAM"],
         "definition": (
-            "Insufficient signal at object edges due to blur, low contrast, "
-            "transparency, or similar surface; SAM produces unstable or "
-            "fragmented masks."
+            "Ambiguous or low-contrast edges prevent SAM from producing "
+            "stable masks; mask boundary pixel ratio is high relative to "
+            "mask area."
         ),
     },
     "FINE_GRAINED_CONFUSION": {
@@ -74,7 +76,7 @@ FAILURE_TAG_DEFINITIONS: dict[str, dict] = {
             "Significant object occlusion causes mask fragmentation in SAM."
         ),
     },
-    "SCALE_FAILURE": {
+    "SCALE_MISMATCH": {
         "class": "Structural",
         "models": ["CLIP", "SAM"],
         "definition": (
@@ -83,14 +85,29 @@ FAILURE_TAG_DEFINITIONS: dict[str, dict] = {
             "extreme object scales."
         ),
     },
-    "MULTI_MODEL_DISAGREEMENT": {
-        "class": "Cross-model",
+    "LOW_TEXTURE_REGION": {
+        "class": "Surface",
+        "models": ["CLIP", "SAM", "DINO"],
+        "definition": (
+            "Low-texture surfaces (smooth walls, sky, uniform backgrounds) "
+            "reduce all model confidence because visual features are absent."
+        ),
+    },
+    "LIGHTING_EXTREME": {
+        "class": "Environmental",
         "models": ["CLIP", "SAM"],
         "definition": (
-            "The cross-model disagreement matrix shows high conflict "
-            "between two or more models while individual model confidence "
-            "may remain moderate. Signal-driven: fires only when "
-            "disagreement scores exceed thresholds."
+            "Extreme over- or under-exposure degrades feature extraction in "
+            "CLIP and prevents SAM from detecting stable boundaries."
+        ),
+    },
+    "CROWDING_FAILURE": {
+        "class": "Structural",
+        "models": ["DINO"],
+        "definition": (
+            "Dense scenes with too many objects cause GroundingDINO detection "
+            "overload; fires when dino_detection_count exceeds "
+            "DINO_CROWDING_COUNT_THRESHOLD."
         ),
     },
 }
@@ -117,6 +134,27 @@ class ModelSignals:
     sam_iou_score: float = 0.0
     sam_stability_score: float = 0.0
 
+    # Tier 1 — CLIP (derived booleans)
+    clip_margin: float = 0.0
+    zero_shot_fail: bool = False
+    clip_entropy_fail: bool = False
+    clip_margin_fail: bool = False
+
+    # Tier 1 — SAM (derived)
+    sam_boundary_ambiguity: float = 0.0
+    no_mask_fail: bool = False
+
+    # Tier 1 — GroundingDINO (set inside Tier-2 block when DINO runs)
+    low_detection_confidence: bool = False
+
+    # Cross-model consistency
+    spatial_semantic_consistency: float = 0.0
+    spatial_semantic_inconsistent: bool = False
+    coverage_detection_consistency: float = 0.0
+    coverage_detection_inconsistent: bool = False
+    structure_embedding_inconsistent: bool = False
+    scene_consistency_score: float = 0.0
+
     # Tier 2 — CLIP (only for failure candidates)
     clip_retrieval_instability: Optional[float] = None
 
@@ -142,14 +180,14 @@ class ModelSignals:
 
 @dataclass
 class CrossModelDisagreement:
-    """ Structured disagreement matrix between CLIP and SAM."""
+    """ Tri-model scene consistency matrix (CLIP, SAM, DINO)."""
 
-    clip_sam_boundary_disagreement: float = 0.0
+    scene_consistency_score: float = 0.0
     all_model_consensus: bool = False
 
     def to_dict(self) -> dict:
         return {
-            "clip_sam_boundary_disagreement": self.clip_sam_boundary_disagreement,
+            "scene_consistency_score": self.scene_consistency_score,
             "all_model_consensus": self.all_model_consensus,
         }
 
@@ -167,6 +205,24 @@ class SignalExtractionResult:
             "signals": self.signals.to_dict(),
             "disagreement": self.disagreement.to_dict(),
             "is_failure_candidate": self.is_failure_candidate,
+        }
+
+
+@dataclass
+class AuditResult:
+    """ Full audit record for a single image."""
+
+    image_path: str
+    signal_extraction: SignalExtractionResult
+    tagging_result: Optional["TaggingResult"] = None
+    agent_diagnosis: Optional["TaggingResult"] = None
+
+    def to_dict(self) -> dict:
+        return {
+            "image_path": self.image_path,
+            "signal_extraction": self.signal_extraction.to_dict(),
+            "tagging_result": self.tagging_result.to_dict() if self.tagging_result else None,
+            "agent_diagnosis": self.agent_diagnosis.to_dict() if self.agent_diagnosis else None,
         }
 
 
@@ -258,7 +314,7 @@ class EventSummary:
         if self.disagreement is not None:
             d = self.disagreement
             parts.append(
-                f"Disagreement: clip_sam={d.clip_sam_boundary_disagreement:.3f}, "
+                f"Disagreement: scene_consistency={d.scene_consistency_score:.3f}, "
                 f"consensus={d.all_model_consensus}"
             )
 

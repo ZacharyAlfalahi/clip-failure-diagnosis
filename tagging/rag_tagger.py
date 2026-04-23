@@ -25,12 +25,14 @@ Your job is to assign structured tags to a query image based on its metadata and
 {allowed_tags}
 
 ## Tag Definitions:
-- OUT_OF_DISTRIBUTION: Image falls outside training distribution; all models show low confidence and high entropy
-- BOUNDARY_FAILURE: Insufficient signal at object edges; SAM produces unstable masks, DINO misses boundary-dependent detections
-- FINE_GRAINED_CONFUSION: Visually similar subcategories; CLIP embedding sits in a low-purity neighbourhood
-- OCCLUSION_FAILURE: Significant object occlusion causes mask fragmentation in SAM and missed detections in DINO
-- SCALE_FAILURE: Model performance degrades on very small or very large objects relative to the image
-- MULTI_MODEL_DISAGREEMENT: High conflict between two or more models while individual confidence may remain moderate
+- ZERO_SHOT_CONFUSION: Image falls outside training distribution; all models show low confidence and high entropy
+- BOUNDARY_AMBIGUITY: Ambiguous edges; SAM produces unstable masks with high boundary pixel ratio
+- FINE_GRAINED_CONFUSION: Visually similar subcategories; CLIP embedding in low-purity neighbourhood
+- OCCLUSION_FAILURE: Significant occlusion causes mask fragmentation in SAM
+- SCALE_MISMATCH: Performance degrades on very small or very large objects
+- LOW_TEXTURE_REGION: Low-texture surfaces reduce all model confidence; absent visual features
+- LIGHTING_EXTREME: Extreme over/under-exposure degrades CLIP features and SAM boundaries
+- CROWDING_FAILURE: Dense scenes exceed DINO detection capacity; count above threshold
 
 ## Query Image:
 {query_event_block}

@@ -88,7 +88,7 @@ def _infer_tags_from_features(features) -> list[str]:
 
     # Scale-related failures
     if area < 0.05 or area > 0.8:
-        tags.append("SCALE_FAILURE")
+        tags.append("SCALE_MISMATCH")
 
     # Fine-grained confusion: many similar categories
     if len(cats) >= 4:
@@ -98,4 +98,4 @@ def _infer_tags_from_features(features) -> list[str]:
     if oc > 10 and area < 0.1:
         tags.append("OCCLUSION_FAILURE")
 
-    return tags or ["OUT_OF_DISTRIBUTION"]
+    return tags or ["ZERO_SHOT_CONFUSION"]

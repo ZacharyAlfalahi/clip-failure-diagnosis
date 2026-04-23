@@ -63,7 +63,7 @@ class TestAddAndLookup:
     def test_add_failure_creates_index(self) -> None:
         emb = _random_emb()
         index, meta = fhs.add_failure(
-            emb, "img1.jpg", ["OUT_OF_DISTRIBUTION"], 0.9, _fake_signals(), None, [],
+            emb, "img1.jpg", ["ZERO_SHOT_CONFUSION"], 0.9, _fake_signals(), None, [],
         )
         assert index is not None
         assert index.ntotal == 1
@@ -80,7 +80,7 @@ class TestAddAndLookup:
     def test_lookup_failure_returns_match(self) -> None:
         emb = _random_emb()
         index, meta = fhs.add_failure(
-            emb, "img1.jpg", ["BOUNDARY_FAILURE"], 0.5, _fake_signals(), None, [],
+            emb, "img1.jpg", ["BOUNDARY_AMBIGUITY"], 0.5, _fake_signals(), None, [],
         )
         results = fhs.lookup_similar_failures(emb, index, meta, top_k=1)
         assert len(results) == 1
@@ -93,10 +93,10 @@ class TestAddAndLookup:
         far = _random_emb()  # unrelated
 
         index, meta = fhs.add_failure(
-            far, "far.jpg", ["SCALE_FAILURE"], 0.3, _fake_signals(), None, [],
+            far, "far.jpg", ["SCALE_MISMATCH"], 0.3, _fake_signals(), None, [],
         )
         index, meta = fhs.add_failure(
-            close, "close.jpg", ["SCALE_FAILURE"], 0.7, _fake_signals(), index, meta,
+            close, "close.jpg", ["SCALE_MISMATCH"], 0.7, _fake_signals(), index, meta,
         )
 
         results = fhs.lookup_similar_failures(base, index, meta, top_k=2)

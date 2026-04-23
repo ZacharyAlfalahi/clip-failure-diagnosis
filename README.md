@@ -23,16 +23,18 @@ Human reviewers approve, edit, or reject diagnoses. Confirmed failures are added
 
 ## Failure Mode Taxonomy
 
-| Tag | Models | Trigger |
-|---|---|---|
-| `OUT_OF_DISTRIBUTION` | CLIP, SAM | Low confidence + high entropy across all models |
-| `BOUNDARY_FAILURE` | SAM | Unstable or fragmented masks at object edges |
-| `FINE_GRAINED_CONFUSION` | CLIP | Embedding in low-purity neighbourhood of similar subcategories |
-| `OCCLUSION_FAILURE` | SAM | Mask fragmentation caused by object occlusion |
-| `SCALE_FAILURE` | CLIP, SAM | Performance degradation on very small or very large objects |
-| `MULTI_MODEL_DISAGREEMENT` | CLIP, SAM | High cross-model conflict while individual confidence remains moderate |
+| Tag | Class | Models | Trigger |
+|---|---|---|---|
+| `ZERO_SHOT_CONFUSION` | Distribution | CLIP, DINO | Low confidence + high entropy across all models |
+| `BOUNDARY_AMBIGUITY` | Boundary | SAM | High boundary pixel ratio; ambiguous or low-contrast edges |
+| `FINE_GRAINED_CONFUSION` | Semantic | CLIP | Embedding in low-purity neighbourhood of similar subcategories |
+| `OCCLUSION_FAILURE` | Structural | SAM | Mask fragmentation caused by object occlusion |
+| `SCALE_MISMATCH` | Structural | CLIP, SAM | Performance degradation on very small or very large objects |
+| `LOW_TEXTURE_REGION` | Surface | CLIP, SAM, DINO | Low-texture surfaces reduce all model confidence |
+| `LIGHTING_EXTREME` | Environmental | CLIP, SAM | Extreme over/under-exposure degrades feature extraction |
+| `CROWDING_FAILURE` | Structural | DINO | Dense scenes exceed DINO detection capacity |
 
-GroundingDINO signals (detection confidence, count, box entropy, localization stability, label agreement) enrich the model signals payload and inform severity scoring. They do not introduce new tag values.
+GroundingDINO signals now drive `CROWDING_FAILURE` and contribute to `ZERO_SHOT_CONFUSION` and `LOW_TEXTURE_REGION` tagging decisions.
 
 ---
 

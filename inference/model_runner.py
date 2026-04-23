@@ -13,6 +13,7 @@ from typing import Optional
 import faiss
 import numpy as np
 from PIL import Image
+from scipy.ndimage import binary_erosion
 from scipy.stats import entropy as shannon_entropy
 
 import config
@@ -129,6 +130,10 @@ def extract_clip_signals(
         "clip_confidence": 0.0,
         "clip_entropy": 0.0,
         "clip_neighbourhood_purity": 0.0,
+        "clip_margin": 0.0,
+        "zero_shot_fail": False,
+        "clip_entropy_fail": False,
+        "clip_margin_fail": False,
         "_img_embedding": None,
         "_clip_top_categories": [],
     }
@@ -145,7 +150,9 @@ def extract_clip_signals(
         exp_sims = np.exp((sims - np.max(sims)) / 0.01)
         probs = exp_sims / exp_sims.sum()
 
-        clip_confidence = float(np.max(probs))
+        sorted_probs = np.sort(probs)[::-1]
+        clip_confidence = float(sorted_probs[0])
+        clip_margin = float(sorted_probs[0] - sorted_probs[1])
         clip_entropy = float(shannon_entropy(probs, base=2))
 
         # Top-K category names for disagreement computation
@@ -180,6 +187,10 @@ def extract_clip_signals(
             "clip_confidence": clip_confidence,
             "clip_entropy": clip_entropy,
             "clip_neighbourhood_purity": clip_neighbourhood_purity,
+            "clip_margin": clip_margin,
+            "zero_shot_fail": clip_confidence < config.CLIP_ZERO_SHOT_FAIL_THRESHOLD,
+            "clip_entropy_fail": clip_entropy > config.CLIP_HIGH_ENTROPY_THRESHOLD,
+            "clip_margin_fail": clip_margin < config.CLIP_LOW_MARGIN_THRESHOLD,
             "_img_embedding": img_emb,
             "_clip_top_categories": clip_top_categories,
         }
@@ -200,6 +211,8 @@ def extract_sam_signals(
     defaults = {
         "sam_iou_score": 0.0,
         "sam_stability_score": 0.0,
+        "sam_boundary_ambiguity": 0.0,
+        "no_mask_fail": True,
         "_sam_masks": [],
         "_sam_ious": [],
     }
@@ -215,9 +228,22 @@ def extract_sam_signals(
             point_coords=pts, point_labels=labels, multimask_output=True,
         )
         best_idx = int(np.argmax(iou_preds))
+        no_mask_fail = bool(np.max(iou_preds) == 0.0)
+
+        # Boundary ambiguity: mean boundary-pixel ratio across all 3 masks
+        ambiguities = []
+        for m in masks:
+            eroded = binary_erosion(m)
+            boundary = m ^ eroded
+            denom = m.sum()
+            ambiguities.append(float(boundary.sum() / denom) if denom > 0 else 0.0)
+        sam_boundary_ambiguity = float(np.mean(ambiguities))
+
         return {
             "sam_iou_score": float(iou_preds[best_idx]),
             "sam_stability_score": float(np.std(iou_preds)),
+            "sam_boundary_ambiguity": sam_boundary_ambiguity,
+            "no_mask_fail": no_mask_fail,
             "_sam_masks": [masks[best_idx]],
             "_sam_ious": iou_preds.tolist(),
         }
@@ -321,6 +347,7 @@ def extract_dino_signals(
         "dino_box_entropy": None,
         "dino_localization_stability": None,
         "dino_clip_label_agreement": None,
+        "low_detection_confidence": False,
     }
     if dino_model is None:
         return defaults
@@ -368,12 +395,18 @@ def extract_dino_signals(
         else:
             agreement = 0.0
 
+        low_detection_confidence = (
+            any(float(s) < config.DINO_BOX_THRESHOLD for s in confidences)
+            if count > 0 else False
+        )
+
         return {
             "dino_detection_confidence": max_conf,
             "dino_detection_count": count,
             "dino_box_entropy": box_entropy,
             "dino_localization_stability": stability,
             "dino_clip_label_agreement": agreement,
+            "low_detection_confidence": low_detection_confidence,
         }
     except Exception as e:
         logger.warning("DINO signal extraction failed for %s: %s", image_path, e)
@@ -381,31 +414,55 @@ def extract_dino_signals(
 
 
 # ---------------------------------------------------------------------------
-# Cross-model disagreement
+# Cross-model scene consistency (replaces compute_disagreement_matrix)
 # ---------------------------------------------------------------------------
 
-def compute_disagreement_matrix(
-    clip_neighbourhood_purity: float,
-    sam_fragmentation_index: Optional[float],
+def compute_scene_consistency(
     clip_confidence: float,
+    clip_neighbourhood_purity: float,
+    sam_mask_count: int,
+    sam_boundary_ambiguity: float,
     sam_iou_score: float,
-) -> CrossModelDisagreement:
-    """ Compute cross-model disagreement signals."""
+    dino_count: Optional[int] = None,
+) -> tuple[CrossModelDisagreement, dict]:
+    """ Compute tri-model scene consistency score.
 
-    # clip_sam_boundary_disagreement: continuous formula (Bug 2 fix)
-    frag = sam_fragmentation_index if sam_fragmentation_index is not None else 0.0
-    clip_sam = (1.0 - clip_neighbourhood_purity) * min(frag / config.FRAGMENTATION_CAP, 1.0)
+    Returns (CrossModelDisagreement, intermediates_dict) so callers can
+    set all intermediate values onto ModelSignals.
+    """
+    # Check 1: spatial-semantic coherence
+    check1 = clip_neighbourhood_purity >= config.SPATIAL_SEMANTIC_THRESHOLD
 
-    # all_model_consensus: use config threshold (Bug 8 fix)
-    consensus = (
-        clip_confidence > config.CONSENSUS_THRESHOLD
-        and sam_iou_score > config.CONSENSUS_THRESHOLD
+    # Check 2: coverage-detection consistency
+    if dino_count is not None and dino_count > 0:
+        ratio = sam_mask_count / dino_count
+        check2 = ratio <= config.COVERAGE_RATIO_MAX
+        coverage_val = ratio
+    else:
+        check2 = sam_iou_score >= config.FAILURE_CONFIDENCE_THRESHOLD
+        coverage_val = sam_iou_score
+
+    # Check 3: structure-embedding consistency
+    check3 = not (
+        clip_confidence > config.FAILURE_CONFIDENCE_THRESHOLD
+        and sam_boundary_ambiguity > config.SAM_BOUNDARY_AMBIGUITY_THRESHOLD
     )
 
-    return CrossModelDisagreement(
-        clip_sam_boundary_disagreement=clip_sam,
-        all_model_consensus=consensus,
+    score = sum([check1, check2, check3]) / 3.0
+
+    disagreement = CrossModelDisagreement(
+        scene_consistency_score=score,
+        all_model_consensus=(score == 1.0),
     )
+    intermediates = {
+        "spatial_semantic_consistency": clip_neighbourhood_purity,
+        "spatial_semantic_inconsistent": not check1,
+        "coverage_detection_consistency": coverage_val,
+        "coverage_detection_inconsistent": not check2,
+        "structure_embedding_inconsistent": not check3,
+        "scene_consistency_score": score,
+    }
+    return disagreement, intermediates
 
 
 # ---------------------------------------------------------------------------
@@ -441,15 +498,21 @@ def run_signal_extraction(
         clip_confidence=clip_out["clip_confidence"],
         clip_entropy=clip_out["clip_entropy"],
         clip_neighbourhood_purity=clip_out["clip_neighbourhood_purity"],
+        clip_margin=clip_out["clip_margin"],
+        zero_shot_fail=clip_out["zero_shot_fail"],
+        clip_entropy_fail=clip_out["clip_entropy_fail"],
+        clip_margin_fail=clip_out["clip_margin_fail"],
         sam_iou_score=sam_out["sam_iou_score"],
         sam_stability_score=sam_out["sam_stability_score"],
+        sam_boundary_ambiguity=sam_out["sam_boundary_ambiguity"],
+        no_mask_fail=sam_out["no_mask_fail"],
     )
 
     # --- sam_fragmentation_index: always computed (Bug 3 fix) ---
     denom = coco_category_count if coco_category_count > 0 else 1
     signals.sam_fragmentation_index = float(len(sam_out["_sam_masks"]) / denom)
 
-    # --- Failure candidate check ---
+    # --- Preliminary failure gate for Tier-2 ---
     is_failure = (
         signals.clip_confidence < config.FAILURE_CONFIDENCE_THRESHOLD
         or signals.sam_iou_score < config.FAILURE_CONFIDENCE_THRESHOLD
@@ -477,19 +540,32 @@ def run_signal_extraction(
         signals.dino_box_entropy = dino_out["dino_box_entropy"]
         signals.dino_localization_stability = dino_out["dino_localization_stability"]
         signals.dino_clip_label_agreement = dino_out["dino_clip_label_agreement"]
+        signals.low_detection_confidence = dino_out["low_detection_confidence"]
 
-    # --- Disagreement matrix ---
-    disagreement = compute_disagreement_matrix(
-        clip_neighbourhood_purity=signals.clip_neighbourhood_purity,
-        sam_fragmentation_index=signals.sam_fragmentation_index,
+    # --- Scene consistency (after Tier-2 so dino_count is populated) ---
+    disagreement, intermediates = compute_scene_consistency(
         clip_confidence=signals.clip_confidence,
+        clip_neighbourhood_purity=signals.clip_neighbourhood_purity,
+        sam_mask_count=len(sam_out["_sam_masks"]),
+        sam_boundary_ambiguity=signals.sam_boundary_ambiguity,
         sam_iou_score=signals.sam_iou_score,
+        dino_count=signals.dino_detection_count,
+    )
+    signals.spatial_semantic_consistency = intermediates["spatial_semantic_consistency"]
+    signals.spatial_semantic_inconsistent = intermediates["spatial_semantic_inconsistent"]
+    signals.coverage_detection_consistency = intermediates["coverage_detection_consistency"]
+    signals.coverage_detection_inconsistent = intermediates["coverage_detection_inconsistent"]
+    signals.structure_embedding_inconsistent = intermediates["structure_embedding_inconsistent"]
+    signals.scene_consistency_score = intermediates["scene_consistency_score"]
+
+    is_failure_candidate = (
+        intermediates["scene_consistency_score"] < config.SCENE_CONSISTENCY_FAIL_THRESHOLD
     )
 
     return SignalExtractionResult(
         signals=signals,
         disagreement=disagreement,
-        is_failure_candidate=is_failure,
+        is_failure_candidate=is_failure_candidate,
     )
 
 
@@ -547,8 +623,14 @@ def run_batch_signal_extraction(
             clip_confidence=clip_out["clip_confidence"],
             clip_entropy=clip_out["clip_entropy"],
             clip_neighbourhood_purity=clip_out["clip_neighbourhood_purity"],
+            clip_margin=clip_out["clip_margin"],
+            zero_shot_fail=clip_out["zero_shot_fail"],
+            clip_entropy_fail=clip_out["clip_entropy_fail"],
+            clip_margin_fail=clip_out["clip_margin_fail"],
             sam_iou_score=sam_out["sam_iou_score"],
             sam_stability_score=sam_out["sam_stability_score"],
+            sam_boundary_ambiguity=sam_out["sam_boundary_ambiguity"],
+            no_mask_fail=sam_out["no_mask_fail"],
         )
 
         # sam_fragmentation_index always computed
@@ -570,17 +652,30 @@ def run_batch_signal_extraction(
             signals.clip_retrieval_instability = tier2["clip_retrieval_instability"]
             signals.sam_prompt_sensitivity = tier2["sam_prompt_sensitivity"]
 
-        disagreement = compute_disagreement_matrix(
-            clip_neighbourhood_purity=signals.clip_neighbourhood_purity,
-            sam_fragmentation_index=signals.sam_fragmentation_index,
+        # Scene consistency (dino_count=None — batch path doesn't run DINO)
+        disagreement, intermediates = compute_scene_consistency(
             clip_confidence=signals.clip_confidence,
+            clip_neighbourhood_purity=signals.clip_neighbourhood_purity,
+            sam_mask_count=len(sam_out["_sam_masks"]),
+            sam_boundary_ambiguity=signals.sam_boundary_ambiguity,
             sam_iou_score=signals.sam_iou_score,
+            dino_count=None,
+        )
+        signals.spatial_semantic_consistency = intermediates["spatial_semantic_consistency"]
+        signals.spatial_semantic_inconsistent = intermediates["spatial_semantic_inconsistent"]
+        signals.coverage_detection_consistency = intermediates["coverage_detection_consistency"]
+        signals.coverage_detection_inconsistent = intermediates["coverage_detection_inconsistent"]
+        signals.structure_embedding_inconsistent = intermediates["structure_embedding_inconsistent"]
+        signals.scene_consistency_score = intermediates["scene_consistency_score"]
+
+        is_failure_candidate = (
+            intermediates["scene_consistency_score"] < config.SCENE_CONSISTENCY_FAIL_THRESHOLD
         )
 
         results.append(SignalExtractionResult(
             signals=signals,
             disagreement=disagreement,
-            is_failure_candidate=is_failure,
+            is_failure_candidate=is_failure_candidate,
         ))
 
     # Free SAM after batch

@@ -67,7 +67,7 @@ def _make_event(event_id="evt_0001", tags=None, proposed_tags=None, state="human
         annotation_state=state,
         tags=tags or [],
         tag_proposal=TagProposal(
-            proposed_tags=proposed_tags or ["OUT_OF_DISTRIBUTION"],
+            proposed_tags=proposed_tags or ["ZERO_SHOT_CONFUSION"],
             evidence_event_ids=["evt_0002"],
             evidence_summary="Test evidence.",
             confidence=confidence,
@@ -83,8 +83,8 @@ def _make_action(event_id="evt_0001", action="approved", original=None, final=No
         event_id=event_id,
         reviewer="Omar",
         action=action,
-        original_tags=original or ["OUT_OF_DISTRIBUTION"],
-        final_tags=final or ["OUT_OF_DISTRIBUTION"],
+        original_tags=original or ["ZERO_SHOT_CONFUSION"],
+        final_tags=final or ["ZERO_SHOT_CONFUSION"],
     )
 
 
@@ -162,12 +162,12 @@ class TestModificationRate:
 class TestTagBreakdown:
     def test_counts_tags(self):
         events = [
-            _make_event(tags=["OUT_OF_DISTRIBUTION", "BOUNDARY_FAILURE"]),
-            _make_event(tags=["OUT_OF_DISTRIBUTION"]),
+            _make_event(tags=["ZERO_SHOT_CONFUSION", "BOUNDARY_AMBIGUITY"]),
+            _make_event(tags=["ZERO_SHOT_CONFUSION"]),
         ]
         bd = tag_breakdown(events)
-        assert bd["OUT_OF_DISTRIBUTION"] == 2
-        assert bd["BOUNDARY_FAILURE"] == 1
+        assert bd["ZERO_SHOT_CONFUSION"] == 2
+        assert bd["BOUNDARY_AMBIGUITY"] == 1
 
     def test_empty(self):
         assert tag_breakdown([]) == {}
@@ -197,23 +197,23 @@ class TestConfidenceCalibration:
 class TestPerTagPrecisionRecall:
     def test_perfect_match(self):
         events = [_make_event(event_id="e1")]
-        actions = [_make_action(event_id="e1", original=["OUT_OF_DISTRIBUTION"], final=["OUT_OF_DISTRIBUTION"])]
+        actions = [_make_action(event_id="e1", original=["ZERO_SHOT_CONFUSION"], final=["ZERO_SHOT_CONFUSION"])]
         pr = per_tag_precision_recall(events, actions)
-        assert pr["OUT_OF_DISTRIBUTION"]["precision"] == 1.0
-        assert pr["OUT_OF_DISTRIBUTION"]["recall"] == 1.0
+        assert pr["ZERO_SHOT_CONFUSION"]["precision"] == 1.0
+        assert pr["ZERO_SHOT_CONFUSION"]["recall"] == 1.0
 
     def test_tag_removed(self):
         events = [_make_event(event_id="e1")]
-        actions = [_make_action(event_id="e1", original=["OUT_OF_DISTRIBUTION", "BOUNDARY_FAILURE"], final=["OUT_OF_DISTRIBUTION"])]
+        actions = [_make_action(event_id="e1", original=["ZERO_SHOT_CONFUSION", "BOUNDARY_AMBIGUITY"], final=["ZERO_SHOT_CONFUSION"])]
         pr = per_tag_precision_recall(events, actions)
-        assert pr["BOUNDARY_FAILURE"]["precision"] == 0.0
-        assert pr["OUT_OF_DISTRIBUTION"]["precision"] == 1.0
+        assert pr["BOUNDARY_AMBIGUITY"]["precision"] == 0.0
+        assert pr["ZERO_SHOT_CONFUSION"]["precision"] == 1.0
 
     def test_tag_added(self):
         events = [_make_event(event_id="e1")]
-        actions = [_make_action(event_id="e1", original=["OUT_OF_DISTRIBUTION"], final=["OUT_OF_DISTRIBUTION", "SCALE_FAILURE"])]
+        actions = [_make_action(event_id="e1", original=["ZERO_SHOT_CONFUSION"], final=["ZERO_SHOT_CONFUSION", "SCALE_MISMATCH"])]
         pr = per_tag_precision_recall(events, actions)
-        assert pr["SCALE_FAILURE"]["recall"] == 0.0  # wasn't proposed
+        assert pr["SCALE_MISMATCH"]["recall"] == 0.0  # wasn't proposed
 
 
 class TestDuplicateDetection:
@@ -242,8 +242,8 @@ class TestRareCaseIdentification:
 
 class TestBaselines:
     def test_always_on_rag(self):
-        event = _make_event(proposed_tags=["OUT_OF_DISTRIBUTION", "BOUNDARY_FAILURE"])
-        assert always_on_rag_tags(event) == ["OUT_OF_DISTRIBUTION", "BOUNDARY_FAILURE"]
+        event = _make_event(proposed_tags=["ZERO_SHOT_CONFUSION", "BOUNDARY_AMBIGUITY"])
+        assert always_on_rag_tags(event) == ["ZERO_SHOT_CONFUSION", "BOUNDARY_AMBIGUITY"]
 
     def test_similarity_only_infers_from_features(self):
         n = _make_neighbour()
@@ -252,11 +252,11 @@ class TestBaselines:
         assert len(tags) > 0  # should infer at least one tag from features
 
     def test_similarity_only_with_event_map(self):
-        e1 = _make_event(event_id="e1", tags=["OUT_OF_DISTRIBUTION"], neighbours=[_make_neighbour(event_id="e2")])
-        e2 = _make_event(event_id="e2", tags=["OUT_OF_DISTRIBUTION", "BOUNDARY_FAILURE"])
+        e1 = _make_event(event_id="e1", tags=["ZERO_SHOT_CONFUSION"], neighbours=[_make_neighbour(event_id="e2")])
+        e2 = _make_event(event_id="e2", tags=["ZERO_SHOT_CONFUSION", "BOUNDARY_AMBIGUITY"])
         event_map = {"e1": e1, "e2": e2}
         tags = similarity_only_with_event_map(e1, event_map)
-        assert "OUT_OF_DISTRIBUTION" in tags
+        assert "ZERO_SHOT_CONFUSION" in tags
 
 
 # ---- Comparison ----
@@ -316,13 +316,13 @@ class TestHarness:
         assert "NOT_A_REAL_TAG" in invalid
 
     def test_valid_vocabulary_passes(self):
-        ok, invalid = validate_vocabulary(["OUT_OF_DISTRIBUTION", "SCALE_FAILURE"])
+        ok, invalid = validate_vocabulary(["ZERO_SHOT_CONFUSION", "SCALE_MISMATCH"])
         assert ok is True
 
     def test_validate_dataset(self):
         # Need two events so evidence_event_ids cross-reference resolves
-        e1 = _make_event(event_id="evt_0001", proposed_tags=["OUT_OF_DISTRIBUTION"])
-        e2 = _make_event(event_id="evt_0002", proposed_tags=["SCALE_FAILURE"])
+        e1 = _make_event(event_id="evt_0001", proposed_tags=["ZERO_SHOT_CONFUSION"])
+        e2 = _make_event(event_id="evt_0002", proposed_tags=["SCALE_MISMATCH"])
         raw = [e1.model_dump(), e2.model_dump()]
         summary = validate_dataset(raw)
         assert summary["total"] == 2

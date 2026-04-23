@@ -138,12 +138,31 @@ class Provenance(BaseModel):
 class ModelSignalsModel(BaseModel):
     """ Model confidence signals from CLIP, SAM, and GroundingDINO."""
 
-    # Tier 1
+    # Tier 1 — CLIP
     clip_confidence: float = 0.0
     clip_entropy: float = 0.0
     clip_neighbourhood_purity: float = 0.0
+    clip_margin: float = 0.0
+    zero_shot_fail: bool = False
+    clip_entropy_fail: bool = False
+    clip_margin_fail: bool = False
+
+    # Tier 1 — SAM
     sam_iou_score: float = 0.0
     sam_stability_score: float = 0.0
+    sam_boundary_ambiguity: float = 0.0
+    no_mask_fail: bool = False
+
+    # Tier 1 — GroundingDINO
+    low_detection_confidence: bool = False
+
+    # Cross-model consistency
+    spatial_semantic_consistency: float = 0.0
+    spatial_semantic_inconsistent: bool = False
+    coverage_detection_consistency: float = 0.0
+    coverage_detection_inconsistent: bool = False
+    structure_embedding_inconsistent: bool = False
+    scene_consistency_score: float = 0.0
 
     # Tier 2 — CLIP/SAM (only for failure candidates)
     clip_retrieval_instability: Optional[float] = None
@@ -159,9 +178,9 @@ class ModelSignalsModel(BaseModel):
 
 
 class CrossModelDisagreementModel(BaseModel):
-    """ Cross-model disagreement matrix."""
+    """ Tri-model scene consistency matrix."""
 
-    clip_sam_boundary_disagreement: float = 0.0
+    scene_consistency_score: float = 0.0
     all_model_consensus: bool = False
 
 
