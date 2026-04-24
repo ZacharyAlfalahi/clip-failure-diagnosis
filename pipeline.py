@@ -12,7 +12,27 @@ import pickle
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
+import numpy as np
+
 import config
+
+
+class _NumpyJSONEncoder(json.JSONEncoder):
+    """ Coerce numpy scalars / arrays to plain Python types. Needed because
+    signal extraction leaks numpy.bool_, numpy.float32 etc. into the records
+    (e.g. derived-flag fields in ModelSignals, DINO low_detection_confidence).
+    """
+
+    def default(self, obj):
+        if isinstance(obj, np.bool_):
+            return bool(obj)
+        if isinstance(obj, np.integer):
+            return int(obj)
+        if isinstance(obj, np.floating):
+            return float(obj)
+        if isinstance(obj, np.ndarray):
+            return obj.tolist()
+        return super().default(obj)
 from indexing.faiss_clip_indexer import load_clip_model, load_faiss_index
 from inference.llm_client import check_model_available
 from pipeline_tag import run_batch, IMAGE_EXTENSIONS, IMAGE_FOLDER, METADATA_PATH
@@ -115,7 +135,7 @@ def main() -> None:
     }
 
     with open(BATCH_OUTPUT_PATH, "w") as f:
-        json.dump(output, f, indent=2)
+        json.dump(output, f, indent=2, cls=_NumpyJSONEncoder)
 
     print(f"\n[Pipeline] Results written to '{BATCH_OUTPUT_PATH}' ({len(merged_records)} records).")
 
