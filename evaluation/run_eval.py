@@ -34,8 +34,10 @@ from typing import Any
 # ---------------------------------------------------------------------------
 from evaluation.descriptive import compute_descriptive_stats
 from evaluation.extended_harness import run_sanity_checks
+from evaluation.failure_coverage import compute_failure_coverage
 from evaluation.kappa import compute_human_agent_kappa, load_review_actions
 from evaluation.learning_curve import SIMULATION_DISCLAIMER, compute_learning_curve
+from evaluation.ood_baseline import run_ood_comparison
 from evaluation.routing_baseline import run_routing_comparison
 
 # Existing schema-level harness (no Streamlit dependency)
@@ -145,12 +147,14 @@ def _write_json(data: Any, path: str) -> None:
 
 def _flatten_metrics(results: dict) -> list[tuple[str, Any]]:
     """Extract headline metrics as a flat list of (key, value) pairs for CSV."""
-    d = results["descriptive"]
+    d  = results["descriptive"]
     rc = results["routing_comparison"]
     lc = results["learning_curve"]
     kp = results["kappa"]
     sc = results["sanity"]
     sv = results["schema_validation"]
+    oo = results["ood_baseline"]
+    fc = results["failure_coverage"]
 
     rows: list[tuple[str, Any]] = [
         # Dataset
@@ -202,6 +206,18 @@ def _flatten_metrics(results: dict) -> list[tuple[str, Any]]:
         ("schema_valid_count", sv["valid"]),
         ("schema_invalid_count", sv["invalid"]),
         ("schema_invalid_rate", sv["invalid_rate"]),
+        # OOD baseline (Layer F)
+        ("ood_threshold", oo["ood_threshold"]),
+        ("ood_flag_rate", oo["flag_rate"]),
+        ("ood_vs_agent_agreement_rate", oo["agreement_rate"]),
+        ("ood_vs_agent_kappa", oo["kappa"]["kappa"]),
+        ("ood_vs_agent_kappa_interpretation", oo["kappa"]["interpretation"]),
+        # Failure coverage (Layer G)
+        ("failure_taxonomy_size", fc["n_taxonomy_tags"]),
+        ("failure_tags_absent", fc["n_absent"]),
+        ("failure_coverage_rate", fc["coverage_rate"]),
+        ("failure_always_copresent_pairs", len(fc["always_co_occurring_pairs"])),
+        ("failure_unique_combinations", fc["n_unique_combinations"]),
     ]
     return rows
 
@@ -625,6 +641,147 @@ def _write_markdown(results: dict, path: str, run_metadata: dict) -> None:
         ln(f"| {k_val} | {v_val} |")
     ln()
 
+    # ── F. OOD Baseline ─────────────────────────────────────────────────────
+    oo  = results["ood_baseline"]
+    ln("---")
+    ln()
+    ln("## F. OOD Baseline Comparison")
+    ln()
+    ln("The OOD baseline flags events whose `model_signals.clip_confidence` falls "
+       "below the cohort mean, routing flagged events to `send_to_review` and the "
+       "rest to `auto_accept`.  It has no quality gate, duplication check, or "
+       "tag-trust stage.")
+    ln()
+    ln("### OOD Threshold")
+    ln()
+    ln(_md_table(
+        ["Metric", "Value"],
+        [
+            ["Events analysed",          oo["n"]],
+            ["Events with model_signals", oo["n_with_signals"]],
+            ["OOD threshold (mean clip_confidence)", oo["ood_threshold"]],
+            ["Events flagged as OOD",    oo["n_flagged"]],
+            ["Flag rate",                oo["flag_rate"]],
+        ]
+    ))
+    ln()
+    ln("### Routing Comparison")
+    ln()
+    oo_r = oo["ood_routing"]
+    ag_r = oo["agent_routing"]
+    ln(_md_table(
+        ["Decision", "OOD baseline", "Agent (normalised)"],
+        [
+            [cat, oo_r.get(cat, 0), ag_r.get(cat, 0)]
+            for cat in ("auto_accept", "send_to_review", "discard")
+        ]
+    ))
+    ln()
+    ln("### Agreement Metrics")
+    ln()
+    oo_kappa = oo["kappa"]
+    ln(_md_table(
+        ["Metric", "Value"],
+        [
+            ["Agreement rate",           oo["agreement_rate"]],
+            ["Cohen's kappa",            oo_kappa["kappa"]],
+            ["Kappa interpretation",     oo_kappa["interpretation"]],
+            ["p_observed",               oo_kappa["p_observed"]],
+            ["p_expected",               oo_kappa["p_expected"]],
+        ]
+    ))
+    ln()
+    ln("### OOD × Agent Contingency Table")
+    ln("Rows = OOD baseline decision, Columns = agent decision (normalised).")
+    ln()
+    ct_oo = oo["contingency_table"]
+    ln(_md_table(
+        ["OOD \\ Agent"] + cats,
+        [[row] + [ct_oo.get(row, {}).get(col, 0) for col in cats] for row in cats]
+    ))
+    ln()
+    ln(f"> {oo['note']}")
+    ln()
+
+    # ── G. Failure Coverage ──────────────────────────────────────────────────
+    fc  = results["failure_coverage"]
+    ln("---")
+    ln()
+    ln("## G. Failure Mode Coverage Analysis")
+    ln()
+    ln(f"Taxonomy size: **{fc['n_taxonomy_tags']} tags**.  "
+       f"Events with at least one failure tag: **{fc['n_covered']} / {fc['n_events']} "
+       f"({fc['coverage_rate']:.1%})**.  "
+       f"Absent tags: **{fc['n_absent']}**.")
+    ln()
+
+    ln("### Per-Tag Frequency")
+    ln()
+    ln(_md_table(
+        ["Tag", "Count", "Fraction of events", "Present"],
+        [
+            [tag, info["count"], f"{info['fraction']:.1%}", "yes" if info["present"] else "**NO**"]
+            for tag, info in fc["per_tag"].items()
+        ]
+    ))
+    ln()
+
+    if fc["absent_tags"]:
+        ln("### Absent Tags")
+        ln()
+        ln(f"The following {fc['n_absent']} tag(s) have zero occurrences in this batch:")
+        ln()
+        for t in fc["absent_tags"]:
+            ln(f"- `{t}`")
+        ln()
+
+    if fc["always_co_occurring_pairs"]:
+        ln("### Always-Co-Occurring Pairs")
+        ln()
+        ln("These tag pairs are never seen independently — one implies the other in "
+           "every tagged event.  Per-tag signal analysis is infeasible without "
+           "events where the tags appear separately.")
+        ln()
+        ln(_md_table(
+            ["Tag A", "Tag B", "Co-occurrence count"],
+            [[p["tag_a"], p["tag_b"], p["count"]]
+             for p in fc["always_co_occurring_pairs"]]
+        ))
+        for p in fc["always_co_occurring_pairs"]:
+            ln()
+            ln(f"> {p['note']}")
+        ln()
+
+    ln("### Combination Distribution")
+    ln()
+    if fc["combination_distribution"]:
+        ln(_md_table(
+            ["Tags", "Count", "Fraction"],
+            [
+                [", ".join(c["tags"]) if c["tags"] else "(none)", c["count"], c["fraction"]]
+                for c in fc["combination_distribution"]
+            ]
+        ))
+    else:
+        ln("*No tagged events.*")
+    ln()
+    ln(f"Unique tag combinations (excluding empty): **{fc['n_unique_combinations']}**  ")
+    ln(f"Maximum possible combinations from {fc['n_taxonomy_tags']} tags: "
+       f"**{2 ** fc['n_taxonomy_tags'] - 1}**")
+    ln()
+
+    if fc["out_of_vocabulary"]:
+        ln("### Out-of-Vocabulary Tags")
+        ln()
+        ln("The following tags were found in events but are not in the defined taxonomy:")
+        ln()
+        for t in fc["out_of_vocabulary"]:
+            ln(f"- `{t}`")
+        ln()
+
+    ln(f"> {fc['note']}")
+    ln()
+
     # ── Limitations ─────────────────────────────────────────────────────────
     ln("---")
     ln()
@@ -829,6 +986,12 @@ def run_evaluation(
     print("Running Layer E — Cohen's kappa ...")
     kappa = compute_human_agent_kappa(events, actions)
 
+    print("Running Layer F — OOD baseline comparison ...")
+    ood_baseline = run_ood_comparison(events)
+
+    print("Running Layer G — failure mode coverage ...")
+    failure_coverage = compute_failure_coverage(events)
+
     # ── Assemble results ───────────────────────────────────────────────────
     run_metadata = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -845,6 +1008,8 @@ def run_evaluation(
         "routing_comparison": routing_comparison,
         "learning_curve":    learning_curve,
         "kappa":             kappa,
+        "ood_baseline":      ood_baseline,
+        "failure_coverage":  failure_coverage,
         # Private key: raw events for plot generation; excluded from JSON dump
         "_raw_events":       events,
     }
@@ -888,6 +1053,12 @@ def run_evaluation(
     print(f"  Kappa:       {kappa['kappa']} ({kappa['interpretation']}) "
           f"from {kappa['n_paired']} pair(s)")
     print(f"  LC slope:    {learning_curve['retrieval_quality_slope']}")
+    print(f"  OOD kappa:   {ood_baseline['kappa']['kappa']} "
+          f"({ood_baseline['kappa']['interpretation']}), "
+          f"flag rate={ood_baseline['flag_rate']:.0%}")
+    print(f"  Coverage:    {failure_coverage['n_covered']}/{failure_coverage['n_events']} events tagged, "
+          f"{failure_coverage['n_absent']}/{failure_coverage['n_taxonomy_tags']} tags absent, "
+          f"{len(failure_coverage['always_co_occurring_pairs'])} always-copresent pair(s)")
     print(f"  Output dir:  {output_dir}/")
     print("=" * 60)
 
