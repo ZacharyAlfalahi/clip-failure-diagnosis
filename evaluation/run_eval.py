@@ -32,6 +32,7 @@ from typing import Any
 # ---------------------------------------------------------------------------
 # Evaluation layer imports
 # ---------------------------------------------------------------------------
+from evaluation.confidence_calibration import compute_confidence_calibration
 from evaluation.descriptive import compute_descriptive_stats
 from evaluation.extended_harness import run_sanity_checks
 from evaluation.failure_coverage import compute_failure_coverage
@@ -157,6 +158,7 @@ def _flatten_metrics(results: dict) -> list[tuple[str, Any]]:
     oo = results["ood_baseline"]
     fc = results["failure_coverage"]
     sd = results["signal_discrimination"]
+    cc = results["confidence_calibration"]
 
     rows: list[tuple[str, Any]] = [
         # Dataset
@@ -229,6 +231,15 @@ def _flatten_metrics(results: dict) -> list[tuple[str, Any]]:
          sd["ranked_by_effect"][0]["signal"] if sd["ranked_by_effect"] else None),
         ("signal_top1_r_rb",
          sd["ranked_by_effect"][0]["rank_biserial_r"] if sd["ranked_by_effect"] else None),
+        # Confidence calibration (Layer I)
+        ("conf_mean",               cc["overall"]["mean"]),
+        ("conf_std",                cc["overall"]["std"]),
+        ("conf_variance",           cc["overall"]["variance"]),
+        ("conf_dominant_value",     cc["dominant_value"]),
+        ("conf_dominant_fraction",  cc["dominant_value_fraction"]),
+        ("conf_variance_flag",      cc["variance_flag"]),
+        ("conf_variance_severity",  cc["variance_flag_severity"]),
+        ("conf_overall_failure_rate", cc["overall_failure_rate"]),
     ]
     return rows
 
@@ -872,6 +883,74 @@ def _write_markdown(results: dict, path: str, run_metadata: dict) -> None:
     ln(f"> {sd['note']}")
     ln()
 
+    # ── I. Confidence Calibration ────────────────────────────────────────────
+    cc  = results["confidence_calibration"]
+    ln("---")
+    ln()
+    ln("## I. Confidence Calibration Analysis")
+    ln()
+
+    # Variance flag banner
+    if cc["variance_flag"]:
+        ln(f"> **FLAG [{cc['variance_flag_severity'].upper()}]** "
+           f"{cc['variance_flag_reason']}")
+        ln()
+
+    ln("### Overall Confidence Statistics")
+    ln()
+    ov = cc["overall"]
+    ln(_md_table(
+        ["Metric", "Value"],
+        [
+            ["n events with confidence",   cc["n_with_confidence"]],
+            ["n missing confidence",       cc["n_missing_confidence"]],
+            ["Mean",                       ov["mean"]],
+            ["Std",                        ov["std"]],
+            ["Variance",                   ov["variance"]],
+            ["Min",                        ov["min"]],
+            ["p25",                        ov["p25"]],
+            ["Median",                     ov["median"]],
+            ["p75",                        ov["p75"]],
+            ["Max",                        ov["max"]],
+            ["Dominant value",             cc["dominant_value"]],
+            ["Dominant value fraction",    cc["dominant_value_fraction"]],
+        ]
+    ))
+    ln()
+
+    ln("### Confidence Statistics by Routing Decision")
+    ln()
+    ln(_md_table(
+        ["Decision", "n", "Mean", "Std", "Min", "Median", "Max"],
+        [
+            [dec,
+             info["n"], info["mean"], info["std"],
+             info["min"], info["median"], info["max"]]
+            for dec, info in sorted(cc["by_decision"].items())
+        ]
+    ))
+    ln()
+
+    ln("### Calibration Table")
+    ln()
+    ln(f"Overall failure routing rate (base rate): **{cc['overall_failure_rate']:.1%}**")
+    ln()
+    ln(_md_table(
+        ["Bin", "n events", "n failure-routed", "Failure rate"],
+        [
+            [b["bin_label"], b["n_events"], b["n_failure_routed"],
+             f"{b['failure_rate']:.1%}" if b["failure_rate"] is not None else "—"]
+            for b in cc["calibration_bins"]
+        ]
+    ))
+    ln()
+    ln(f"> **Bin method note:** {cc['bin_note']}")
+    ln()
+    ln("Calibration plot: `evaluation_output/plots/confidence_calibration.png`")
+    ln()
+    ln(f"> {cc['note']}")
+    ln()
+
     # ── Limitations ─────────────────────────────────────────────────────────
     ln("---")
     ln()
@@ -1029,6 +1108,94 @@ def _write_plots(results: dict, plot_dir: str) -> list[str]:
     plt.close(fig)
     written.append(p)
 
+    # ── Plot 4: Confidence calibration ────────────────────────────────────────
+    cc = results.get("confidence_calibration", {})
+    cal_bins = cc.get("calibration_bins", [])
+    if cal_bins:
+        labels        = [b["bin_label"]        for b in cal_bins]
+        n_events      = [b["n_events"]          for b in cal_bins]
+        failure_rates = [b["failure_rate"] if b["failure_rate"] is not None else 0.0
+                         for b in cal_bins]
+        base_rate     = cc.get("overall_failure_rate", 0.0)
+
+        fig, axes = plt.subplots(2, 1, figsize=(10, 8),
+                                 gridspec_kw={"height_ratios": [1, 1.6]})
+
+        # ── Top panel: confidence histogram split by decision ────────────────
+        ax_hist = axes[0]
+        decision_colors = {
+            "novel_failure_review": "#DC2626",
+            "send_to_review":       "#D97706",
+            "discard":              "#6B7280",
+            "auto_accept":          "#16A34A",
+        }
+        by_dec = cc.get("by_decision", {})
+        for dec, color in decision_colors.items():
+            vals = []
+            for e in results.get("_raw_events", []):
+                ad = e.get("agent_decision") or {}
+                if ad.get("decision") == dec and ad.get("confidence") is not None:
+                    vals.append(ad["confidence"])
+            if vals:
+                ax_hist.hist(vals, bins=20, alpha=0.75, color=color,
+                             edgecolor="white", label=dec)
+        ax_hist.set_xlabel("agent_decision.confidence")
+        ax_hist.set_ylabel("Events")
+        ax_hist.set_title("Confidence Distribution by Routing Decision")
+        ax_hist.legend(fontsize=8)
+        ax_hist.yaxis.set_major_locator(mticker.MaxNLocator(integer=True))
+
+        # Flag annotation
+        flag_sev = cc.get("variance_flag_severity", "none")
+        if flag_sev != "none":
+            dom_val  = cc.get("dominant_value", 0.0)
+            dom_frac = cc.get("dominant_value_fraction", 0.0)
+            ax_hist.text(
+                0.98, 0.97,
+                f"FLAG: {flag_sev}\n{dom_frac:.0%} of events at conf={dom_val:.3f}",
+                transform=ax_hist.transAxes, fontsize=7, color="#DC2626",
+                ha="right", va="top",
+                bbox={"boxstyle": "round,pad=0.3", "fc": "#FEF2F2", "ec": "#DC2626"},
+            )
+
+        # ── Bottom panel: calibration bar chart ──────────────────────────────
+        ax_cal = axes[1]
+        x      = range(len(labels))
+        bars   = ax_cal.bar(x, failure_rates, color="#1F4E79", edgecolor="white", alpha=0.85)
+
+        # Reference line: overall failure routing rate
+        ax_cal.axhline(base_rate, color="#DC2626", linewidth=1.5, linestyle="--",
+                       label=f"Base rate = {base_rate:.2f}")
+
+        # Annotate each bar with event count
+        for i, (bar, n_ev) in enumerate(zip(bars, n_events)):
+            if n_ev > 0:
+                ax_cal.text(bar.get_x() + bar.get_width() / 2,
+                            bar.get_height() + 0.02,
+                            f"n={n_ev}", ha="center", va="bottom", fontsize=7)
+
+        ax_cal.set_xticks(list(x))
+        ax_cal.set_xticklabels(labels, rotation=35, ha="right", fontsize=8)
+        ax_cal.set_xlabel("Confidence bin (equal-width, width=0.10)")
+        ax_cal.set_ylabel("Fraction routed to novel_failure_review")
+        ax_cal.set_title("Calibration Plot: Confidence Bin vs Failure Routing Rate")
+        ax_cal.set_ylim(0, 1.12)
+        ax_cal.legend(fontsize=8)
+        ax_cal.yaxis.set_major_locator(mticker.MaxNLocator(5))
+
+        bin_note = cc.get("bin_note", "")
+        if bin_note:
+            fig.text(0.5, -0.01, f"Note: {bin_note}",
+                     ha="center", fontsize=6.5, color="#6B7280",
+                     style="italic", wrap=True)
+
+        fig.suptitle("Confidence Calibration Analysis (Layer I)", fontsize=12, fontweight="bold")
+        fig.tight_layout()
+        p = os.path.join(plot_dir, "confidence_calibration.png")
+        fig.savefig(p, dpi=150, bbox_inches="tight")
+        plt.close(fig)
+        written.append(p)
+
     return written
 
 
@@ -1085,6 +1252,9 @@ def run_evaluation(
     print("Running Layer H — signal discrimination ...")
     signal_discrimination = compute_signal_discrimination(events)
 
+    print("Running Layer I — confidence calibration ...")
+    confidence_calibration = compute_confidence_calibration(events)
+
     # ── Assemble results ───────────────────────────────────────────────────
     run_metadata = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -1103,7 +1273,8 @@ def run_evaluation(
         "kappa":             kappa,
         "ood_baseline":          ood_baseline,
         "failure_coverage":      failure_coverage,
-        "signal_discrimination": signal_discrimination,
+        "signal_discrimination":  signal_discrimination,
+        "confidence_calibration": confidence_calibration,
         # Private key: raw events for plot generation; excluded from JSON dump
         "_raw_events":       events,
     }
@@ -1157,6 +1328,10 @@ def run_evaluation(
     print(f"  Signals:     {signal_discrimination['n_significant']}/{signal_discrimination['n_signals_tested']} significant "
           f"(Bonferroni a={signal_discrimination['bonferroni_alpha']:.5f})"
           + (f", top effect: {_top[0]['signal']} r={_top[0]['rank_biserial_r']}" if _top else ""))
+    print(f"  Calibration: variance={confidence_calibration['overall']['variance']}, "
+          f"flag={confidence_calibration['variance_flag_severity']}, "
+          f"dominant={confidence_calibration['dominant_value_fraction']:.0%} at "
+          f"conf={confidence_calibration['dominant_value']}")
     print(f"  Output dir:  {output_dir}/")
     print("=" * 60)
 
