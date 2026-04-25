@@ -55,12 +55,12 @@ BOUNDED_FIELDS: list[tuple[str, ...]] = [
 # Per-neighbour bounded field
 NEIGHBOUR_SIM_FIELD = "similarity_score"
 
-# model_signals fields bounded to [0, 1]
+# model_signals fields bounded to [0, 1].
+# clip_entropy is Shannon entropy (unbounded) — excluded intentionally.
+# sam_iou_score is checked separately with a floating-point tolerance.
 SIGNAL_BOUNDED = [
     "clip_confidence",
-    "clip_entropy",
     "clip_neighbourhood_purity",
-    "sam_iou_score",
     "sam_stability_score",
     "clip_retrieval_instability",
     "sam_prompt_sensitivity",
@@ -136,28 +136,26 @@ def check_confidence_floors(events: list[dict]) -> list[dict]:
     for e in events:
         eid = e.get("event_id", "unknown")
         decision = _get(e, "agent_decision", "decision")
-        if decision != "auto_accept":
-            continue
 
-        tt_status = _get(e, "agent_decision", "tag_trust", "status")
-        tt_conf   = _get(e, "agent_decision", "tag_trust", "confidence")
+        if decision == "auto_accept":
+            tt_status = _get(e, "agent_decision", "tag_trust", "status")
+            tt_conf   = _get(e, "agent_decision", "tag_trust", "confidence")
 
-        if tt_status != "auto_accept":
-            violations.append(_violation(
-                eid, "confidence_floor", "error",
-                f"decision='auto_accept' but tag_trust.status='{tt_status}' "
-                "(expected 'auto_accept').",
-            ))
+            if tt_status != "auto_accept":
+                violations.append(_violation(
+                    eid, "confidence_floor", "error",
+                    f"decision='auto_accept' but tag_trust.status='{tt_status}' "
+                    "(expected 'auto_accept').",
+                ))
 
-        if tt_conf is not None and tt_conf < TAG_CONFIDENCE_HIGH:
-            violations.append(_violation(
-                eid, "confidence_floor", "error",
-                f"decision='auto_accept' but tag_trust.confidence={tt_conf:.4f} "
-                f"< TAG_CONFIDENCE_HIGH={TAG_CONFIDENCE_HIGH}.",
-            ))
+            if tt_conf is not None and tt_conf < TAG_CONFIDENCE_HIGH:
+                violations.append(_violation(
+                    eid, "confidence_floor", "error",
+                    f"decision='auto_accept' but tag_trust.confidence={tt_conf:.4f} "
+                    f"< TAG_CONFIDENCE_HIGH={TAG_CONFIDENCE_HIGH}.",
+                ))
 
-        # Also check auto_failure_tag events: confidence should be meaningful
-        if decision == "auto_failure_tag":
+        elif decision == "auto_failure_tag":
             agent_conf = _get(e, "agent_decision", "confidence")
             if agent_conf is not None and agent_conf < TAG_CONFIDENCE_LOW:
                 violations.append(_violation(
@@ -165,6 +163,7 @@ def check_confidence_floors(events: list[dict]) -> list[dict]:
                     f"decision='auto_failure_tag' but agent confidence={agent_conf:.4f} "
                     f"is below TAG_CONFIDENCE_LOW={TAG_CONFIDENCE_LOW}.",
                 ))
+
     return violations
 
 
@@ -240,6 +239,23 @@ def check_impossible_values(events: list[dict]) -> list[dict]:
                 violations.append(_violation(
                     eid, "impossible_value", "error",
                     f"model_signals.{field}={fv} outside [0, 1].",
+                ))
+
+        # sam_iou_score can slightly exceed 1.0 due to floating-point precision;
+        # tolerate up to 1.01 (consistent with neighbour similarity handling).
+        iou = signals.get("sam_iou_score")
+        if iou is not None:
+            try:
+                fv = float(iou)
+                if fv < 0.0 or fv > 1.01:
+                    violations.append(_violation(
+                        eid, "impossible_value", "error",
+                        f"model_signals.sam_iou_score={fv} outside [0, 1.01].",
+                    ))
+            except (TypeError, ValueError):
+                violations.append(_violation(
+                    eid, "impossible_value", "error",
+                    f"model_signals.sam_iou_score is not numeric: {iou!r}",
                 ))
 
         frag = signals.get("sam_fragmentation_index")

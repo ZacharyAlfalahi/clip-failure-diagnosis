@@ -75,9 +75,9 @@ def _route_distribution(events: list[dict]) -> dict[str, Any]:
     )
     states = Counter(e.get("annotation_state", "unknown") for e in events)
 
-    # Tagging-pipeline route from provenance (llm / history / low_similarity)
+    # Tagging-pipeline route from agent_decision.retrieval_route (llm / history / low_similarity)
     tag_routes = Counter(
-        _safe_get(e, "provenance", "route", default="")
+        _safe_get(e, "agent_decision", "retrieval_route", "route", default="")
         for e in events
     )
 
@@ -359,11 +359,11 @@ def _quality_gate_stats(events: list[dict]) -> dict[str, Any]:
 
 
 def _duplication_stats(events: list[dict]) -> dict[str, Any]:
-    """Duplication and rare-case check summary."""
+    """Retrieval route stats (status, max/avg similarity) — formerly duplication_check."""
     dup_checks = [
-        _safe_get(e, "agent_decision", "duplication_check")
+        _safe_get(e, "agent_decision", "retrieval_route")
         for e in events
-        if _safe_get(e, "agent_decision", "duplication_check")
+        if _safe_get(e, "agent_decision", "retrieval_route")
     ]
 
     statuses = Counter(dc.get("status", "unknown") for dc in dup_checks)
