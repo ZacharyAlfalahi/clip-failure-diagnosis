@@ -41,6 +41,7 @@ from evaluation.learning_curve import SIMULATION_DISCLAIMER, compute_learning_cu
 from evaluation.ood_baseline import run_ood_comparison
 from evaluation.routing_baseline import run_routing_comparison
 from evaluation.signal_discrimination import compute_signal_discrimination
+from evaluation.tag_signal_traceability import compute_tag_signal_traceability
 
 # Existing schema-level harness (no Streamlit dependency)
 from dashboard.evaluation.harness import validate_dataset
@@ -159,6 +160,7 @@ def _flatten_metrics(results: dict) -> list[tuple[str, Any]]:
     fc = results["failure_coverage"]
     sd = results["signal_discrimination"]
     cc = results["confidence_calibration"]
+    tt = results["tag_traceability"]
 
     rows: list[tuple[str, Any]] = [
         # Dataset
@@ -240,6 +242,17 @@ def _flatten_metrics(results: dict) -> list[tuple[str, Any]]:
         ("conf_variance_flag",      cc["variance_flag"]),
         ("conf_variance_severity",  cc["variance_flag_severity"]),
         ("conf_overall_failure_rate", cc["overall_failure_rate"]),
+        # Tag signal traceability (Layer J)
+        ("tag_n_tagged",              tt["n_tagged"]),
+        ("tag_n_untagged",            tt["n_untagged"]),
+        ("tag_tags_always_co_occur",  tt["collinearity"]["always_co_occurring"]),
+        ("tag_n_significant",         tt["n_significant"]),
+        ("tag_top1_signal",
+         tt["ranked_by_effect"][0]["signal"] if tt["ranked_by_effect"] else None),
+        ("tag_top1_r_rb",
+         tt["ranked_by_effect"][0]["rank_biserial_r"] if tt["ranked_by_effect"] else None),
+        ("tag_clip_confidence_direction",
+         (tt["results"].get("clip_confidence") or {}).get("direction")),
     ]
     return rows
 
@@ -951,6 +964,113 @@ def _write_markdown(results: dict, path: str, run_metadata: dict) -> None:
     ln(f"> {cc['note']}")
     ln()
 
+    # ── J. Tag Signal Traceability ───────────────────────────────────────────
+    tt  = results["tag_traceability"]
+    coll = tt["collinearity"]
+    ln("---")
+    ln()
+    ln("## J. Failure Tag Signal Traceability")
+    ln()
+    ln(f"Groups: tagged (n={tt['n_tagged']}) vs untagged (n={tt['n_untagged']}).  "
+       f"Bonferroni-corrected α = {tt['bonferroni_alpha']:.5f}.")
+    ln()
+
+    # Collinearity finding — prominent box
+    ln("### Pipeline Finding: Tag Collinearity")
+    ln()
+    if coll["always_co_occurring"]:
+        ln("> **FINDING — NOT A LIMITATION.**  " + coll["pipeline_finding"])
+    else:
+        ln(f"> Tags appear independently — per-tag analysis is feasible.  "
+           f"{coll['pipeline_finding']}")
+    ln()
+    ln(_md_table(
+        ["Tag combination", "Count"],
+        [
+            ["Both FINE_GRAINED_CONFUSION + LOW_TEXTURE_REGION", coll["n_both_tags"]],
+            ["FINE_GRAINED_CONFUSION only",                       coll["n_fine_grained_only"]],
+            ["LOW_TEXTURE_REGION only",                           coll["n_low_texture_only"]],
+            ["Neither (untagged)",                                coll["n_untagged"]],
+        ]
+    ))
+    ln()
+    ln(f"> {tt['power_note']}")
+    ln()
+
+    # Hypothesis assessment
+    ln("### Hypothesis Assessment")
+    ln()
+    ln("Outcome codes: **confirmed** = significant + correct direction; "
+       "**direction_only** = correct direction, not significant (power limited); "
+       "**reversed** = direction opposite to hypothesis; **absent** = |r_rb| < 0.10.")
+    ln()
+    for tag, assessment in tt["hypothesis_assessment"].items():
+        ln(f"#### {tag}")
+        ln()
+        ln(_md_table(
+            ["Signal", "Expected direction", "Observed r_rb", "Observed direction",
+             "p (corrected)", "Outcome"],
+            [
+                [
+                    sig,
+                    info["expected_direction"],
+                    info["observed_r_rb"],
+                    info["observed_direction"],
+                    (f"{info['p_value_corrected']:.5f}"
+                     if info["p_value_corrected"] is not None else "—"),
+                    f"**{info['outcome']}**",
+                ]
+                for sig, info in assessment["hypothesised_signals"].items()
+            ]
+        ))
+        ln()
+        ln(f"Summary: {assessment['summary']}")
+        ln()
+
+    # Full ranked table
+    ln("### All Signals Ranked by Effect Size")
+    ln()
+    if tt["ranked_by_effect"]:
+        ln(_md_table(
+            ["Rank", "Signal", "r_rb", "Effect", "Direction",
+             "p (raw)", "p (corr)", "Sig?", "Hypothesis outcome"],
+            [
+                [
+                    i + 1,
+                    r["signal"],
+                    r["rank_biserial_r"],
+                    r["effect_size_label"],
+                    r["direction"],
+                    (f"{r['p_value_raw']:.5f}"  if r["p_value_raw"]  is not None else "—"),
+                    (f"{r['p_value_corrected']:.5f}" if r["p_value_corrected"] is not None else "—"),
+                    "**YES**" if r["significant_corrected"] else "no",
+                    r["hypothesis_outcome"],
+                ]
+                for i, r in enumerate(tt["ranked_by_effect"])
+            ]
+        ))
+    else:
+        ln("*No results computable.*")
+    ln()
+
+    if tt["significant_signals"]:
+        ln("### Significantly Discriminating Signals")
+        ln()
+        for sig in tt["significant_signals"]:
+            info = tt["results"][sig]
+            ln(f"- **`{sig}`** r_rb={info['rank_biserial_r']}, "
+               f"p_corrected={info['p_value_corrected']:.5f}, "
+               f"direction={info['direction']}")
+        ln()
+    else:
+        ln("### Significantly Discriminating Signals")
+        ln()
+        ln("*No signals pass Bonferroni-corrected significance.*")
+        ln()
+
+    ln(f"> {tt['note']}")
+    ln()
+
     # ── Limitations ─────────────────────────────────────────────────────────
     ln("---")
     ln()
@@ -1255,6 +1375,9 @@ def run_evaluation(
     print("Running Layer I — confidence calibration ...")
     confidence_calibration = compute_confidence_calibration(events)
 
+    print("Running Layer J — tag signal traceability ...")
+    tag_traceability = compute_tag_signal_traceability(events)
+
     # ── Assemble results ───────────────────────────────────────────────────
     run_metadata = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -1275,6 +1398,7 @@ def run_evaluation(
         "failure_coverage":      failure_coverage,
         "signal_discrimination":  signal_discrimination,
         "confidence_calibration": confidence_calibration,
+        "tag_traceability":       tag_traceability,
         # Private key: raw events for plot generation; excluded from JSON dump
         "_raw_events":       events,
     }
@@ -1332,6 +1456,10 @@ def run_evaluation(
           f"flag={confidence_calibration['variance_flag_severity']}, "
           f"dominant={confidence_calibration['dominant_value_fraction']:.0%} at "
           f"conf={confidence_calibration['dominant_value']}")
+    _tt_top = tag_traceability["ranked_by_effect"]
+    print(f"  Traceability:{tag_traceability['n_significant']}/{tag_traceability['n_signals_tested']} significant, "
+          f"tags always co-occur={tag_traceability['collinearity']['always_co_occurring']}"
+          + (f", top: {_tt_top[0]['signal']} r={_tt_top[0]['rank_biserial_r']}" if _tt_top else ""))
     print(f"  Output dir:  {output_dir}/")
     print("=" * 60)
 
