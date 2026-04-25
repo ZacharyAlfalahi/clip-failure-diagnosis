@@ -39,6 +39,7 @@ from evaluation.kappa import compute_human_agent_kappa, load_review_actions
 from evaluation.learning_curve import SIMULATION_DISCLAIMER, compute_learning_curve
 from evaluation.ood_baseline import run_ood_comparison
 from evaluation.routing_baseline import run_routing_comparison
+from evaluation.signal_discrimination import compute_signal_discrimination
 
 # Existing schema-level harness (no Streamlit dependency)
 from dashboard.evaluation.harness import validate_dataset
@@ -155,6 +156,7 @@ def _flatten_metrics(results: dict) -> list[tuple[str, Any]]:
     sv = results["schema_validation"]
     oo = results["ood_baseline"]
     fc = results["failure_coverage"]
+    sd = results["signal_discrimination"]
 
     rows: list[tuple[str, Any]] = [
         # Dataset
@@ -218,6 +220,15 @@ def _flatten_metrics(results: dict) -> list[tuple[str, Any]]:
         ("failure_coverage_rate", fc["coverage_rate"]),
         ("failure_always_copresent_pairs", len(fc["always_co_occurring_pairs"])),
         ("failure_unique_combinations", fc["n_unique_combinations"]),
+        # Signal discrimination (Layer H)
+        ("signal_n_failure", sd["n_failure"]),
+        ("signal_n_nonfailure", sd["n_nonfailure"]),
+        ("signal_n_significant", sd["n_significant"]),
+        ("signal_bonferroni_alpha", sd["bonferroni_alpha"]),
+        ("signal_top1_by_effect",
+         sd["ranked_by_effect"][0]["signal"] if sd["ranked_by_effect"] else None),
+        ("signal_top1_r_rb",
+         sd["ranked_by_effect"][0]["rank_biserial_r"] if sd["ranked_by_effect"] else None),
     ]
     return rows
 
@@ -782,6 +793,85 @@ def _write_markdown(results: dict, path: str, run_metadata: dict) -> None:
     ln(f"> {fc['note']}")
     ln()
 
+    # ── H. Signal Discrimination ─────────────────────────────────────────────
+    sd  = results["signal_discrimination"]
+    ln("---")
+    ln()
+    ln("## H. Signal Discrimination Analysis")
+    ln()
+    ln("Mann-Whitney U test for each of the 21 `model_signals` fields, comparing "
+       f"**{sd['failure_group']}** (n={sd['n_failure']}) vs all other routing outcomes "
+       f"combined (n={sd['n_nonfailure']}).  "
+       f"Bonferroni-corrected α = {sd['bonferroni_alpha']:.5f} "
+       f"({len(sd['significant_signals'])} signal(s) significant).")
+    ln()
+    ln(f"> **Power caveat.** {sd['power_note']}")
+    ln()
+
+    ln("### Results Ranked by Effect Size")
+    ln()
+    ln("Rank-biserial r: +1 = failure group always higher, −1 = always lower.  "
+       "Significance column uses Bonferroni-corrected p < 0.05.")
+    ln()
+    if sd["ranked_by_effect"]:
+        ln(_md_table(
+            ["Signal", "r_rb", "Effect size", "Direction",
+             "p (raw)", "p (corrected)", "Significant"],
+            [
+                [
+                    r["signal"],
+                    r["rank_biserial_r"],
+                    r["effect_size_label"],
+                    r["direction"],
+                    (f"{sd['results'][r['signal']]['p_value_raw']:.5f}"
+                     if sd['results'][r['signal']]['p_value_raw'] is not None else "—"),
+                    (f"{r['p_value_corrected']:.5f}"
+                     if r['p_value_corrected'] is not None else "—"),
+                    "**YES**" if r["significant_corrected"] else "no",
+                ]
+                for r in sd["ranked_by_effect"]
+            ]
+        ))
+    else:
+        ln("*No results computable.*")
+    ln()
+
+    ln("### Per-Signal Summary Statistics")
+    ln()
+    ln(_md_table(
+        ["Signal", "Failure mean", "Failure std", "Non-failure mean", "Non-failure std"],
+        [
+            [
+                sig,
+                (info["failure_stats"]["mean"] if info["failure_stats"]["mean"] is not None else "—"),
+                (info["failure_stats"]["std"]  if info["failure_stats"]["std"]  is not None else "—"),
+                (info["nonfailure_stats"]["mean"] if info["nonfailure_stats"]["mean"] is not None else "—"),
+                (info["nonfailure_stats"]["std"]  if info["nonfailure_stats"]["std"]  is not None else "—"),
+            ]
+            for sig, info in sd["results"].items()
+        ]
+    ))
+    ln()
+
+    if sd["significant_signals"]:
+        ln("### Significantly Discriminating Signals")
+        ln()
+        ln(f"The following {sd['n_significant']} signal(s) pass Bonferroni correction:")
+        ln()
+        for sig in sd["significant_signals"]:
+            info = sd["results"][sig]
+            ln(f"- **`{sig}`** — r_rb = {info['rank_biserial_r']}, "
+               f"p_corrected = {info['p_value_corrected']:.5f}, "
+               f"direction: {info['direction']}")
+    else:
+        ln("### Significantly Discriminating Signals")
+        ln()
+        ln("*No signals pass Bonferroni-corrected significance.  "
+           "See the power caveat above.*")
+    ln()
+    ln(f"> {sd['note']}")
+    ln()
+
     # ── Limitations ─────────────────────────────────────────────────────────
     ln("---")
     ln()
@@ -992,6 +1082,9 @@ def run_evaluation(
     print("Running Layer G — failure mode coverage ...")
     failure_coverage = compute_failure_coverage(events)
 
+    print("Running Layer H — signal discrimination ...")
+    signal_discrimination = compute_signal_discrimination(events)
+
     # ── Assemble results ───────────────────────────────────────────────────
     run_metadata = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -1008,8 +1101,9 @@ def run_evaluation(
         "routing_comparison": routing_comparison,
         "learning_curve":    learning_curve,
         "kappa":             kappa,
-        "ood_baseline":      ood_baseline,
-        "failure_coverage":  failure_coverage,
+        "ood_baseline":          ood_baseline,
+        "failure_coverage":      failure_coverage,
+        "signal_discrimination": signal_discrimination,
         # Private key: raw events for plot generation; excluded from JSON dump
         "_raw_events":       events,
     }
@@ -1059,6 +1153,10 @@ def run_evaluation(
     print(f"  Coverage:    {failure_coverage['n_covered']}/{failure_coverage['n_events']} events tagged, "
           f"{failure_coverage['n_absent']}/{failure_coverage['n_taxonomy_tags']} tags absent, "
           f"{len(failure_coverage['always_co_occurring_pairs'])} always-copresent pair(s)")
+    _top = signal_discrimination["ranked_by_effect"]
+    print(f"  Signals:     {signal_discrimination['n_significant']}/{signal_discrimination['n_signals_tested']} significant "
+          f"(Bonferroni a={signal_discrimination['bonferroni_alpha']:.5f})"
+          + (f", top effect: {_top[0]['signal']} r={_top[0]['rank_biserial_r']}" if _top else ""))
     print(f"  Output dir:  {output_dir}/")
     print("=" * 60)
 
