@@ -42,6 +42,7 @@ from evaluation.ood_baseline import run_ood_comparison
 from evaluation.routing_baseline import run_routing_comparison
 from evaluation.signal_discrimination import compute_signal_discrimination
 from evaluation.tag_signal_traceability import compute_tag_signal_traceability
+from evaluation.retrieval_precision import compute_retrieval_precision
 
 # Existing schema-level harness (no Streamlit dependency)
 from dashboard.evaluation.harness import validate_dataset
@@ -161,6 +162,7 @@ def _flatten_metrics(results: dict) -> list[tuple[str, Any]]:
     sd = results["signal_discrimination"]
     cc = results["confidence_calibration"]
     tt = results["tag_traceability"]
+    rp = results["retrieval_precision"]
 
     rows: list[tuple[str, Any]] = [
         # Dataset
@@ -253,6 +255,14 @@ def _flatten_metrics(results: dict) -> list[tuple[str, Any]]:
          tt["ranked_by_effect"][0]["rank_biserial_r"] if tt["ranked_by_effect"] else None),
         ("tag_clip_confidence_direction",
          (tt["results"].get("clip_confidence") or {}).get("direction")),
+        # COCO retrieval precision (Layer K)
+        ("retrieval_n_valid",              rp.get("n_valid")),
+        ("retrieval_self_match_rate_at_1", rp.get("self_match_analysis", {}).get("self_match_rate_at_1")),
+        ("retrieval_contamination_flag",   rp.get("self_match_analysis", {}).get("contamination_flag")),
+        ("retrieval_raw_p_at_1",           (rp.get("raw_precision", {}).get("p_at_1") or {}).get("mean")),
+        ("retrieval_raw_p_at_3",           (rp.get("raw_precision", {}).get("p_at_3") or {}).get("mean")),
+        ("retrieval_dedup_p_at_1",         (rp.get("dedup_precision", {}).get("p_at_1") or {}).get("mean")),
+        ("retrieval_dedup_p_at_3",         (rp.get("dedup_precision", {}).get("p_at_3") or {}).get("mean")),
     ]
     return rows
 
@@ -1071,6 +1081,97 @@ def _write_markdown(results: dict, path: str, run_metadata: dict) -> None:
     ln(f"> {tt['note']}")
     ln()
 
+    # ── K. COCO Retrieval Precision ──────────────────────────────────────────
+    rp  = results["retrieval_precision"]
+    ln("---")
+    ln()
+    ln("## K. COCO Retrieval Precision")
+    ln()
+
+    if rp.get("error"):
+        ln(f"> **ERROR:** {rp['error']}")
+        ln()
+    else:
+        sm = rp["self_match_analysis"]
+
+        # Contamination flag banner
+        if sm["contamination_flag"]:
+            ln(f"> **FLAG [INDEX CONTAMINATION]** {sm['contamination_note']}")
+            ln()
+
+        # Exclusions
+        ln("### Coverage")
+        ln()
+        ln(_md_table(
+            ["Category", "Count"],
+            [
+                ["Total events",                                rp["n_total"]],
+                ["Excluded — zero retrieved neighbours",        rp["n_excluded_no_neighbours"]],
+                ["Excluded — coco_image_id not in metadata",    rp["n_excluded_no_metadata"]],
+                ["Excluded — no labelled detections (no dominant category)",
+                                                               rp["n_excluded_no_dominant"]],
+                ["**Included in precision computation**",       rp["n_valid"]],
+            ]
+        ))
+        ln()
+        ln(f"Dominant category method: *{rp['dominant_category_method']}*")
+        ln()
+
+        # Self-match
+        ln("### Self-Match Analysis")
+        ln()
+        ln(_md_table(
+            ["Metric", "Value"],
+            [
+                ["Events with valid dominant category + neighbours", sm["n_valid_for_self"]],
+                ["Self-match at rank 1 (top-1 coco_image_id == query)", sm["n_self_match_at_1"]],
+                ["Self-match rate at P@1",                           sm["self_match_rate_at_1"]],
+                ["Contamination flag",                               "**YES**" if sm["contamination_flag"] else "no"],
+            ]
+        ))
+        ln()
+
+        # Raw precision
+        ln("### Raw Precision (including self-matches)")
+        ln()
+        raw = rp["raw_precision"]
+        ln(_md_table(
+            ["k", "Mean P@k", "Std", "n events", "n perfect"],
+            [
+                [k,
+                 raw[f"p_at_{k}"]["mean"],
+                 raw[f"p_at_{k}"]["std"],
+                 raw[f"p_at_{k}"]["n"],
+                 raw[f"p_at_{k}"]["n_perfect"]]
+                for k in (1, 3, 5)
+            ]
+        ))
+        ln()
+
+        # Dedup precision
+        ln("### Deduplicated Precision (excluding same-coco_image_id neighbours)")
+        ln()
+        ded = rp["dedup_precision"]
+        ln(_md_table(
+            ["k", "Mean P@k", "Std", "n events", "n perfect"],
+            [
+                [k,
+                 ded[f"p_at_{k}"]["mean"],
+                 ded[f"p_at_{k}"]["std"],
+                 ded[f"p_at_{k}"]["n"],
+                 ded[f"p_at_{k}"]["n_perfect"]]
+                for k in (1, 3, 5)
+            ]
+        ))
+        ln()
+        for note_str in rp.get("dedup_equality_note", []):
+            ln(f"> {note_str}")
+        if rp.get("dedup_equality_note"):
+            ln()
+
+        ln(f"> {rp['note']}")
+        ln()
+
     # ── Limitations ─────────────────────────────────────────────────────────
     ln("---")
     ln()
@@ -1378,6 +1479,9 @@ def run_evaluation(
     print("Running Layer J — tag signal traceability ...")
     tag_traceability = compute_tag_signal_traceability(events)
 
+    print("Running Layer K — COCO retrieval precision ...")
+    retrieval_precision = compute_retrieval_precision(events)
+
     # ── Assemble results ───────────────────────────────────────────────────
     run_metadata = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -1399,6 +1503,7 @@ def run_evaluation(
         "signal_discrimination":  signal_discrimination,
         "confidence_calibration": confidence_calibration,
         "tag_traceability":       tag_traceability,
+        "retrieval_precision":    retrieval_precision,
         # Private key: raw events for plot generation; excluded from JSON dump
         "_raw_events":       events,
     }
@@ -1460,6 +1565,13 @@ def run_evaluation(
     print(f"  Traceability:{tag_traceability['n_significant']}/{tag_traceability['n_signals_tested']} significant, "
           f"tags always co-occur={tag_traceability['collinearity']['always_co_occurring']}"
           + (f", top: {_tt_top[0]['signal']} r={_tt_top[0]['rank_biserial_r']}" if _tt_top else ""))
+    _rp = retrieval_precision
+    if "error" not in _rp:
+        print(f"  Retrieval:   n_valid={_rp['n_valid']}, "
+              f"self_match@1={_rp['self_match_analysis']['self_match_rate_at_1']:.0%} "
+              f"({'CONTAMINATED' if _rp['self_match_analysis']['contamination_flag'] else 'ok'}), "
+              f"raw_P@1={(_rp['raw_precision']['p_at_1']['mean'] or 0):.3f}, "
+              f"dedup_P@1={(_rp['dedup_precision']['p_at_1']['mean'] or 0):.3f}")
     print(f"  Output dir:  {output_dir}/")
     print("=" * 60)
 
