@@ -14,7 +14,6 @@ from PIL import Image
 from sentence_transformers import SentenceTransformer
 
 import config
-import coco_downloader
 
 
 # Limit FAISS to one thread
@@ -165,14 +164,18 @@ def load_faiss_index(index_path):
 # MAIN PIPELINE
 # -----------------------------
 if __name__ == "__main__":
+    import pickle
+    from imagenet_loader import extract_data
 
-    # Load data dict with coco downloader 
-    data_dict, dataset = coco_downloader.extract_data()
+    # Load metadata if already built, otherwise build it
+    if os.path.exists("image_metadata.pkl"):
+        with open("image_metadata.pkl", "rb") as f:
+            data_dict = pickle.load(f)
+    else:
+        data_dict = extract_data()
+        with open("image_metadata.pkl", "wb") as f:
+            pickle.dump(data_dict, f)
+
     model = load_clip_model()
-
-    # Create index if it doesn't exist
-    # if not os.path.exists(index_path):
     embeddings, image_paths = generate_clip_embeddings(data_dict, model)
     index = create_faiss_index(data_dict, embeddings, index_path)
-    # else:
-    #     index, image_paths = load_faiss_index(index_path)
