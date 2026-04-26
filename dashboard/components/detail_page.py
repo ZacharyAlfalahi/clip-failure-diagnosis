@@ -31,6 +31,7 @@ from dashboard.config import (
     ROUTE_STYLES,
     Typography,
     coco_image_url,
+    local_image_url,
 )
 
 
@@ -117,7 +118,7 @@ def _render_header(event) -> None:
 
 
 def _render_image(event) -> None:
-    img_url = event.image_path if event.image_path.startswith("http") else coco_image_url(event.coco_image_id)
+    img_url = local_image_url(event.image_path) or coco_image_url(event.coco_image_id)
     st.markdown(
         f'<div class="image-container" style="max-height:500px;">'
         f'<img src="{img_url}" style="width:100%;max-height:500px;object-fit:contain;display:block;"'

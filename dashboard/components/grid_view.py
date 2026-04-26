@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from dashboard.config import AGENT_DECISION_STYLES, ANNOTATION_STATE_STYLES, Colors, Typography, coco_image_url
+from dashboard.config import AGENT_DECISION_STYLES, ANNOTATION_STATE_STYLES, Colors, Typography, coco_image_url, local_image_url
 
 COLS = 4
 

@@ -76,13 +76,12 @@ class Spacing:
 
 CONTROLLED_VOCABULARY = [
     "ZERO_SHOT_CONFUSION",
-    "BOUNDARY_AMBIGUITY",
     "FINE_GRAINED_CONFUSION",
-    "OCCLUSION_FAILURE",
     "SCALE_MISMATCH",
     "LOW_TEXTURE_REGION",
     "LIGHTING_EXTREME",
-    "CROWDING_FAILURE",
+    "OOD_FAILURE",
+    "BOUNDARY_FAILURE",
 ]
 
 ANNOTATION_STATES = [
@@ -176,6 +175,43 @@ SEV_W_IMPACT = 0.3
 def coco_image_url(coco_image_id: int) -> str:
     """ Construct a COCO train2017 image URL from an image ID."""
     return f"http://images.cocodataset.org/train2017/{coco_image_id:012d}.jpg"
+
+
+def local_image_url(image_path: str) -> str:
+    """Convert a local filesystem path to a base64 data URI.
+
+    This avoids all static-serving complexity — the image is embedded
+    directly in the HTML and works regardless of how Streamlit is run.
+    Falls back to a placeholder if the file is missing.
+    """
+    import base64, os
+    from pathlib import Path
+
+    if not image_path or image_path.startswith("http"):
+        return image_path or ""
+
+    # Strip /app/static/ prefix if present (from old pipeline_to_dashboard)
+    if image_path.startswith("/app/static/"):
+        filename = image_path.replace("/app/static/", "")
+        image_path = str(Path("images") / filename)
+
+    path = Path(image_path)
+    if not path.exists():
+        # Try relative to project root
+        for candidate in [Path("images") / path.name, path]:
+            if candidate.exists():
+                path = candidate
+                break
+        else:
+            return ""
+
+    try:
+        ext = path.suffix.lower().lstrip(".")
+        mime = {"jpg": "jpeg", "jpeg": "jpeg", "png": "png", "webp": "webp"}.get(ext, "jpeg")
+        data = base64.b64encode(path.read_bytes()).decode()
+        return f"data:image/{mime};base64,{data}"
+    except Exception:
+        return ""
 
 
 def inject_custom_css():

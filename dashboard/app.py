@@ -17,12 +17,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import streamlit as st
 
 st.set_page_config(
-    page_title="Agent-Orchestrated Retrieval-Augmented Failure Diagnosis for Vision Datasets",
+    page_title="CLIP Failure Analysis Dashboard",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
 from dashboard.components.batch_actions import render_batch_actions
+from dashboard.components.overview import render_overview
 from dashboard.components.detail_page import render_detail_page
 from dashboard.components.grid_view import render_grid
 from dashboard.components.progress_bar import render_progress_bar
@@ -60,7 +61,7 @@ if "selected_events" not in st.session_state:
 if "reviewer_name" not in st.session_state:
     st.session_state.reviewer_name = "Zach"
 if "active_tab" not in st.session_state:
-    st.session_state.active_tab = "Triage Queue"
+    st.session_state.active_tab = "Overview"
 
 
 # ---- Benchmarks secondary route ----
@@ -131,12 +132,12 @@ else:
     with st.sidebar:
         st.markdown(
             f'<div style="padding:8px 0 18px 0;">'
-            f'<div style="font-family:{Typography.HEADING_FAMILY};font-size:14px;font-weight:600;color:{Colors.text_primary()};letter-spacing:-0.02em;line-height:1.3;">Agent-Orchestrated Retrieval-Augmented Failure Diagnosis for Vision Datasets</div>'
+            f'<div style="font-family:{Typography.HEADING_FAMILY};font-size:14px;font-weight:600;color:{Colors.text_primary()};letter-spacing:-0.02em;line-height:1.3;">CLIP Failure Analysis</div>'
             f'</div>',
             unsafe_allow_html=True,
         )
 
-    tab_names = ["Triage Queue", "Failure Library", "Analytics", "Audit Log"]
+    tab_names = ["Overview", "Failure Review", "Failure Library", "Analytics", "Audit Log"]
     tab_cols = st.columns(len(tab_names))
     for i, name in enumerate(tab_names):
         with tab_cols[i]:
@@ -148,7 +149,10 @@ else:
 
     active = st.session_state.active_tab
 
-    if active == "Triage Queue":
+    if active == "Overview":
+        render_overview(store.get_all_events())
+
+    elif active == "Failure Review":
         filtered_events = render_sidebar_filters(store)
 
         st.markdown(

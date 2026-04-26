@@ -112,6 +112,11 @@ def render_analytics(events: list, actions: list) -> None:
         )
         st.dataframe(df, use_container_width=True, hide_index=True)
 
+    # ---- Entanglement analysis (Madasu et al. inspired) ----
+    st.markdown("---")
+    from dashboard.components.entanglement_view import render_entanglement_panel
+    render_entanglement_panel()
+
     # ---- Reviewer acceptance ----
     st.subheader("Reviewer actions")
     if actions:
