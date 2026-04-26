@@ -57,28 +57,89 @@ _cached_dino_model = None
 # Model loading
 # ---------------------------------------------------------------------------
 
+def _patch_groundingdino_bert_compat(bert_cls) -> None:
+    """Patch newer Hugging Face BERT APIs to match GroundingDINO's expectations.
+
+    GroundingDINO's vendored ``bertwarper`` still calls:
+    - ``get_head_mask(...)`` on ``BertModel``.
+    - ``get_extended_attention_mask(mask, input_shape, device)`` with the old
+      positional ``device`` argument.
+
+    Newer transformers removed ``get_head_mask`` and changed the third
+    positional argument of ``get_extended_attention_mask`` from ``device`` to
+    ``dtype``. Without a shim, that older call path crashes with
+    ``to(dtype=torch.device, ...)``.
+    """
+    try:
+        import torch
+    except Exception:
+        torch = None
+
+    if not hasattr(bert_cls, "get_head_mask"):
+        def get_head_mask(self, head_mask, num_hidden_layers, is_attention_chunked=False):
+            if head_mask is None:
+                return [None] * num_hidden_layers
+            raise NotImplementedError(
+                "BertModel.get_head_mask stub does not support non-None head_mask"
+            )
+
+        bert_cls.get_head_mask = get_head_mask
+
+    original_get_extended_attention_mask = getattr(bert_cls, "get_extended_attention_mask", None)
+    if (
+        original_get_extended_attention_mask is None
+        or getattr(original_get_extended_attention_mask, "_groundingdino_compat", False)
+    ):
+        return
+
+    def get_extended_attention_mask(self, attention_mask, input_shape, device_or_dtype=None):
+        dtype = None
+        if device_or_dtype is not None:
+            is_device = isinstance(device_or_dtype, str)
+            if torch is not None:
+                is_device = is_device or isinstance(device_or_dtype, torch.device)
+            if is_device:
+                if torch is not None:
+                    target_device = torch.device(device_or_dtype)
+                    if attention_mask.device != target_device:
+                        attention_mask = attention_mask.to(target_device)
+            else:
+                dtype = device_or_dtype
+        return original_get_extended_attention_mask(self, attention_mask, input_shape, dtype=dtype)
+
+    get_extended_attention_mask._groundingdino_compat = True
+    bert_cls.get_extended_attention_mask = get_extended_attention_mask
+
+
 def _patch_bert_for_groundingdino() -> None:
     """ GroundingDINO's vendored bertwarper calls bert_model.get_head_mask(...),
     which was removed from BertModel in transformers >= 4.42 and is gone
-    entirely in 5.x. DINO only ever calls it with head_mask=None, so a
-    minimal stub is safe. Idempotent; safe to call repeatedly.
+    entirely in 5.x. It also still calls get_extended_attention_mask(...)
+    using the older positional ``device`` argument. Idempotent; safe to call
+    repeatedly.
     """
     try:
         from transformers import BertModel
     except Exception:
         return
-    if hasattr(BertModel, "get_head_mask"):
-        return
+    _patch_groundingdino_bert_compat(BertModel)
 
-    def get_head_mask(self, head_mask, num_hidden_layers, is_attention_chunked=False):
-        if head_mask is None:
-            return [None] * num_hidden_layers
-        # DINO never exercises this path; expose a clear failure if it ever does.
-        raise NotImplementedError(
-            "BertModel.get_head_mask stub does not support non-None head_mask"
-        )
 
-    BertModel.get_head_mask = get_head_mask
+def _get_preferred_torch_device() -> str:
+    """Return the most appropriate torch device for optional model loading."""
+    try:
+        import torch
+        return "cuda" if torch.cuda.is_available() else "cpu"
+    except Exception:
+        return "cpu"
+
+
+def _get_model_device(model) -> str:
+    """Infer the live device for a torch module, falling back conservatively."""
+    try:
+        return str(next(model.parameters()).device)
+    except Exception:
+        return _get_preferred_torch_device()
 
 
 def load_dino_model():
@@ -89,9 +150,10 @@ def load_dino_model():
     _patch_bert_for_groundingdino()
     try:
         from groundingdino.util.inference import load_model
-        model = load_model(config.DINO_CONFIG_PATH, config.DINO_CHECKPOINT_PATH)
+        device = _get_preferred_torch_device()
+        model = load_model(config.DINO_CONFIG_PATH, config.DINO_CHECKPOINT_PATH, device=device)
         _cached_dino_model = model
-        logger.info("GroundingDINO loaded successfully.")
+        logger.info("GroundingDINO loaded successfully on %s.", device)
         return model
     except Exception as e:
         logger.warning("Failed to load GroundingDINO: %s", e)
@@ -385,12 +447,14 @@ def extract_dino_signals(
         from groundingdino.util.inference import load_image, predict
 
         _, image = load_image(image_path)
+        dino_device = _get_model_device(dino_model)
         boxes, logits, phrases = predict(
             model=dino_model,
             image=image,
             caption=config.DINO_TEXT_PROMPT,
             box_threshold=config.DINO_BOX_THRESHOLD,
             text_threshold=config.DINO_TEXT_THRESHOLD,
+            device=dino_device,
         )
 
         confidences = logits.cpu().numpy() if hasattr(logits, "cpu") else np.array(logits)
@@ -463,11 +527,21 @@ def compute_scene_consistency(
     # Check 1: spatial-semantic coherence
     check1 = clip_neighbourhood_purity >= config.SPATIAL_SEMANTIC_THRESHOLD
 
-    # Check 2: coverage-detection consistency
-    if dino_count is not None and dino_count > 0:
+    # Check 2: coverage-detection consistency. The primary form uses
+    # DINO; with DINO unavailable, the fallback only checks SAM IoU,
+    # which passes for most COCO images and silently degenerates the
+    # tri-model score into a single-check binary on purity. We surface
+    # `dino_available` so this degeneracy is visible downstream rather
+    # than silently producing systematic 0.667 scores.
+    dino_available = dino_count is not None
+    if dino_available and dino_count > 0:
         ratio = sam_mask_count / dino_count
         check2 = ratio <= config.COVERAGE_RATIO_MAX
         coverage_val = ratio
+    elif dino_available:
+        # DINO ran but found nothing: this is itself a coverage failure.
+        check2 = False
+        coverage_val = 0.0
     else:
         check2 = sam_iou_score >= config.FAILURE_CONFIDENCE_THRESHOLD
         coverage_val = sam_iou_score
@@ -478,11 +552,20 @@ def compute_scene_consistency(
         and sam_boundary_ambiguity > config.SAM_BOUNDARY_AMBIGUITY_THRESHOLD
     )
 
-    score = sum([check1, check2, check3]) / 3.0
+    # When DINO is unavailable we evaluate only 2 checks, so normalise
+    # over what was actually evaluated. This keeps the score in [0, 1]
+    # and prevents a missing model from systematically capping it at 2/3.
+    if dino_available:
+        evaluated = [check1, check2, check3]
+    else:
+        evaluated = [check1, check3]
+    score = sum(evaluated) / len(evaluated)
 
     disagreement = CrossModelDisagreement(
         scene_consistency_score=score,
         all_model_consensus=(score == 1.0),
+        dino_available=dino_available,
+        checks_evaluated=len(evaluated),
     )
     intermediates = {
         "spatial_semantic_consistency": clip_neighbourhood_purity,
@@ -491,6 +574,8 @@ def compute_scene_consistency(
         "coverage_detection_inconsistent": not check2,
         "structure_embedding_inconsistent": not check3,
         "scene_consistency_score": score,
+        "dino_available": dino_available,
+        "checks_evaluated": len(evaluated),
     }
     return disagreement, intermediates
 

@@ -223,7 +223,16 @@ def convert(batch: dict, metadata: dict) -> list[dict]:
         history_cos_sim = provenance.get("history_cos_sim")
         history_hit = history_cos_sim is not None
 
-        # Run the agent pipeline — all decision logic lives here
+        # Decide the routing path up front so each event takes exactly one:
+        #   quality-fail   → discard, no further stages
+        #   failure cand   → failure agent (Stage 1 / 2 / 3); no tag trust
+        #   otherwise      → tag trust as the decision authority
+        # agent_confidence is always the formula output and is never
+        # overwritten by any later stage.
+        failure_signals = r.get("model_signals")
+        failure_diagnosis_raw = r.get("failure_diagnosis")
+        is_failure_candidate = bool(r.get("is_failure_candidate")) and bool(failure_signals)
+
         result = run_agent_pipeline(
             features=features,
             quality_metrics=quality_metrics,
@@ -232,16 +241,11 @@ def convert(batch: dict, metadata: dict) -> list[dict]:
             neighbour_tag_data=neighbour_tag_data,
             history_hit=history_hit,
             history_cos_sim=float(history_cos_sim) if history_cos_sim is not None else None,
+            run_tag_trust_stage=not is_failure_candidate,
         )
 
-        # Run the failure agent only for genuine failure candidates. Model
-        # signals are attached to every image by the audit pipeline, so gating
-        # on their presence alone would clobber the tagging agent's decision
-        # on non-candidates and force every event into the novel-failure route.
-        failure_signals = r.get("model_signals")
-        failure_diagnosis_raw = r.get("failure_diagnosis")
-        is_failure_candidate = bool(r.get("is_failure_candidate"))
-        if failure_signals and is_failure_candidate:
+        failure_extras = {}
+        if is_failure_candidate and result["quality_check"]["passed"]:
             failure_disagree = r.get("cross_model_disagreement", {})
             failure_neighbours_raw = r.get("failure_neighbours", [])
             contrastive_raw = r.get("contrastive_neighbours", [])
@@ -252,11 +256,22 @@ def convert(batch: dict, metadata: dict) -> list[dict]:
                 contrastive_neighbours=contrastive_raw,
                 diagnosis_result=failure_diagnosis_raw,
             )
-            # Override decision and state from failure pipeline
+            # Failure agent owns decision/state/reasoning on this path. We
+            # surface its similarity / severity / route as separate fields
+            # rather than overloading agent_confidence.
             result["decision"] = failure_result["decision"]
-            result["confidence"] = failure_result["confidence"]
             result["reasoning"] = failure_result["reasoning"]
             result["annotation_state"] = failure_result["annotation_state"]
+            failure_extras = {
+                "failure_route": failure_result.get("route"),
+                "failure_similarity": failure_result.get("top_failure_similarity", 0.0),
+                "failure_severity": failure_result.get("severity"),
+                "failure_tags": failure_result.get("failure_tags", []),
+            }
+        elif is_failure_candidate and not result["quality_check"]["passed"]:
+            # Quality gate is a hard precondition; discard takes precedence
+            # over the failure agent. Already set by run_agent_pipeline.
+            pass
 
         # tag_proposal is required by the schema
         if tag_proposal_raw is not None:
@@ -318,6 +333,7 @@ def convert(batch: dict, metadata: dict) -> list[dict]:
                 "quality_check": result["quality_check"],
                 "retrieval_route": result["retrieval_route"],
                 "tag_trust": result["tag_trust"],
+                **failure_extras,
             },
             # Failure auditing fields (optional)
             "model_signals": r.get("model_signals"),

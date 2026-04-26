@@ -212,6 +212,39 @@ class TestDisagreementMatrix:
         assert not hasattr(result, "clip_dino_category_disagreement")
         assert not hasattr(result, "dino_sam_region_disagreement")
 
+    def test_dino_available_flag_when_missing(self) -> None:
+        """ When dino_count is None, dino_available is False and we
+        evaluate only 2 checks rather than silently capping the score
+        at 2/3 by trivially-passing the DINO fallback (regression for
+        Issue E)."""
+        from inference.model_runner import compute_scene_consistency
+
+        result, intermediates = compute_scene_consistency(
+            clip_confidence=0.3,
+            clip_neighbourhood_purity=0.2,
+            sam_mask_count=1,
+            sam_boundary_ambiguity=0.3,
+            sam_iou_score=0.9,
+            dino_count=None,
+        )
+        assert result.dino_available is False
+        assert result.checks_evaluated == 2
+        assert intermediates["dino_available"] is False
+
+    def test_dino_available_flag_when_present(self) -> None:
+        from inference.model_runner import compute_scene_consistency
+
+        result, _ = compute_scene_consistency(
+            clip_confidence=0.5,
+            clip_neighbourhood_purity=0.5,
+            sam_mask_count=2,
+            sam_boundary_ambiguity=0.3,
+            sam_iou_score=0.5,
+            dino_count=3,
+        )
+        assert result.dino_available is True
+        assert result.checks_evaluated == 3
+
 
 # ---------------------------------------------------------------------------
 # Unit tests: Tier 2 signals
@@ -225,7 +258,6 @@ class TestTier2Signals:
         clip_model = _make_mock_clip_model()
         faiss_index = _make_fake_faiss_index()
         img_emb = np.random.randn(1, 512).astype(np.float32)
-
         result = extract_tier2_signals(
             image_path="dummy.jpg",
             clip_model=clip_model,
@@ -247,6 +279,42 @@ class TestTier2Signals:
             sam_predictor=None,
         )
         assert result["sam_prompt_sensitivity"] is None
+
+
+class TestGroundingDinoCompat:
+
+    def test_patch_adds_get_head_mask_and_accepts_device_arg(self) -> None:
+        import torch
+        from inference.model_runner import _patch_groundingdino_bert_compat
+
+        class FakeBert:
+            def __init__(self) -> None:
+                self.calls = []
+
+            def get_extended_attention_mask(self, attention_mask, input_shape, dtype=None):
+                self.calls.append({
+                    "device": str(attention_mask.device),
+                    "dtype": dtype,
+                    "shape": input_shape,
+                })
+                return attention_mask
+
+        _patch_groundingdino_bert_compat(FakeBert)
+
+        fake = FakeBert()
+        mask = torch.ones((1, 4), device="cpu")
+        out = fake.get_extended_attention_mask(mask, (1, 4), torch.device("cpu"))
+
+        assert out is mask
+        assert hasattr(FakeBert, "get_head_mask")
+        assert fake.calls[0]["device"] == "cpu"
+        assert fake.calls[0]["dtype"] is None
+        assert FakeBert.get_head_mask(fake, None, 3) == [None, None, None]
+
+    def test_get_model_device_falls_back_to_cpu_for_non_torch_objects(self) -> None:
+        from inference.model_runner import _get_model_device
+
+        assert _get_model_device(object()) in {"cpu", "cuda"}
 
 
 # ---------------------------------------------------------------------------

@@ -189,6 +189,8 @@ def _render_tagging_stage_trace(event) -> None:
         t_color, t_label = Colors.SUCCESS, "AUTO ACCEPT"
     elif tt.status == "tag_conflict":
         t_color, t_label = Colors.DANGER, "TAG CONFLICT"
+    elif tt.status == "skipped":
+        t_color, t_label = Colors.text_tertiary(), "NOT APPLICABLE"
     else:
         t_color, t_label = Colors.WARNING, "HUMAN REVIEW"
     t_body = (

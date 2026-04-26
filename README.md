@@ -56,6 +56,15 @@ bash install.sh
 
 This installs `requirements.txt` first, then installs `segment-anything` and `groundingdino` from source with `--no-build-isolation` (required because their `setup.py` calls pip internally). Ensure `git` is available.
 
+**Verify the install**. The pipeline degrades silently if SAM or GroundingDINO fail to import, so confirm both are reachable from the active venv before running anything:
+
+```bash
+python -c "from segment_anything import sam_model_registry; print('SAM ok')"
+python -c "from groundingdino.util.inference import load_model; print('DINO ok')"
+```
+
+If either import fails, re-run `bash install.sh` (or, manually, the line that installs that package with `--no-build-isolation`).
+
 ### 2. Configure the Groq API key
 
 Copy `.env.example` to `.env` and add your key:
@@ -74,15 +83,11 @@ Get a free key at [console.groq.com](https://console.groq.com). The pipeline use
 curl -L -o sam_vit_h_4b8939.pth https://dl.fbaipublicfiles.com/segment_anything/sam_vit_h_4b8939.pth
 ```
 
-The checkpoint (~2.4 GB) must be present in the project root. Without it, `load_sam_model()` returns `None` silently and all SAM signals default to `0.0`.
-
 ### 4. Download the GroundingDINO checkpoint (optional)
 
 ```bash
 curl -L -o groundingdino_swint_ogc.pth https://github.com/IDEA-Research/GroundingDINO/releases/download/v0.1.0-alpha/groundingdino_swint_ogc.pth
 ```
-
-Without it, DINO signals are skipped gracefully and the pipeline continues with CLIP + SAM only.
 
 ---
 

@@ -91,7 +91,7 @@ class TagTrustResult(BaseModel):
     @field_validator("status")
     @classmethod
     def valid_status(cls, v: str) -> str:
-        allowed = {"auto_accept", "human_review", "tag_conflict"}
+        allowed = {"auto_accept", "human_review", "tag_conflict", "skipped"}
         if v not in allowed:
             raise ValueError(f"Invalid tag trust status: {v}. Must be one of {allowed}")
         return v
@@ -188,6 +188,8 @@ class CrossModelDisagreementModel(BaseModel):
 
     scene_consistency_score: float = 0.0
     all_model_consensus: bool = False
+    dino_available: bool = True
+    checks_evaluated: int = 3
 
 
 class FailureDiagnosis(BaseModel):
