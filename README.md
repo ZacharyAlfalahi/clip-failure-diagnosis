@@ -1,20 +1,28 @@
-# CLIP Failure Analysis: Representation Interpretability Pipeline
+# Probing, Representation Interpretability, and Agentic Failure Diagnosis for Vision Foundation Models
 
-A system for detecting, diagnosing, and explaining CLIP misclassification failures using layer-wise representation analysis. The system identifies *why* CLIP fails on individual images, localises the failure to a specific internal layer, classifies the failure geometry, and recommends concrete remediations — without requiring an LLM or manual inspection.
+A system for detecting, diagnosing, and explaining CLIP misclassification failures. Combines two complementary layers: **representation-level interpretability** that explains *why* CLIP fails on individual images, and an **agentic routing pipeline** that decides *what to do* about each failure.
 
-Evaluated on ImageNet-A (Hendrycks et al., 2021) — a dataset of natural adversarial images specifically designed to expose systematic failures in vision models including CLIP.
+Evaluated on ImageNet-A (Hendrycks et al., 2021) — natural adversarial images specifically designed to expose systematic failures in vision models including CLIP.
 
 ---
 
 ## How It Works
 
-For each image the pipeline:
+Every image passes through two layers sequentially.
 
-1. **Detects failure** — CLIP classifies the image zero-shot against 200 ImageNet-A categories. If the ground-truth label is absent from CLIP's top-5 predictions, the image is a failure.
-2. **Localises failure** — Layer-wise linear probes (trained on CLIP's internal ViT activations) identify the earliest layer where failure signal becomes detectable.
-3. **Classifies failure geometry** — FAISS neighbourhood analysis determines whether the failure is OOD (image is in a sparse embedding region) or BOUNDARY (image sits between two class clusters).
-4. **Recommends remediation** — Deterministic rules map (failure layer, geometry type) → prioritised remediation steps.
-5. **Computes entanglement correlation** — Cross-layer representational similarity is correlated with probe accuracy, extending Madasu et al. (2024) to instance-level failure localisation.
+**Layer 1 — Interpretability (every image)**
+
+1. **Failure detection** — CLIP classifies zero-shot against 200 ImageNet-A categories. GT label absent from top-5 → failure.
+2. **Layer localisation** — Linear probes on CLIP's internal ViT activations identify the layer with the strongest failure signal.
+3. **Geometry classification** — FAISS neighbourhood analysis classifies the failure as OOD (sparse embedding region) or BOUNDARY (between two class clusters).
+4. **Remediation** — Deterministic rules map (failure layer, geometry type) → prioritised remediation steps.
+5. **Entanglement correlation** — Cross-layer representational similarity correlated with probe accuracy, extending Madasu et al. (2024).
+
+**Layer 2 — Agentic routing (failures only)**
+
+- **Stage 1 (Known failure)** — FAISS similarity search over failure history. High similarity → auto-tag and inherit remediation.
+- **Stage 2 (RAG diagnosis)** — Local LLM (Ollama) called with failure history context and interpretability signals to produce a causal diagnosis. Falls back to rule-based tags if Ollama is not running.
+- **Stage 3 (Novel failure)** — Fires only when *both* probing and geometry are inconclusive (`failure_layer=None` AND `geometry=AMBIGUOUS`). Routes to human review — the system has hit its diagnostic limit.
 
 ---
 
@@ -23,10 +31,36 @@ For each image the pipeline:
 | Metric | Value |
 |--------|-------|
 | CLIP failure rate on ImageNet-A | ~59% |
-| Best probe layer (balanced accuracy) | Layer 10 — 0.709 |
-| Worst probe layer (balanced accuracy) | Layer 0 — 0.534 ≈ random |
+| Best probe layer (balanced accuracy) | Layer 11 — 0.709 ± 0.019 |
+| Worst probe layer (balanced accuracy) | Layer 0 — 0.534 ± 0.031 ≈ random |
 | Entanglement–probing correlation | r = −0.61, p = 0.047 |
 | Probe evaluation method | 5-fold cross-validated balanced accuracy |
+| Geometry split | ~74% BOUNDARY, ~26% OOD |
+
+### What the layer analysis tells practitioners
+
+Layer-wise probing shows early layers (Layer 0: balanced accuracy = 0.534 ≈ random) 
+carry no failure signal, adversarial images are indistinguishable from correctly 
+classified images at the patch/feature level. Failure signal accumulates progressively, 
+peaking at Layer 11 (0.709).
+
+**Practical implication:** Model failures on adversarial images are a high-level semantic 
+problem, not a low-level feature extraction problem. Preprocessing fixes (contrast 
+enhancement, normalisation, resizing) will not help. The appropriate interventions are:
+
+- **BOUNDARY failures (74%)** — prompt engineering to increase inter-class separation, 
+  or label-aware retrieval augmentation
+- **OOD failures (26%)** — domain-specific fine-tuning or few-shot examples in the 
+  sparse embedding region
+
+### What the entanglement correlation tells practitioners
+
+A statistically significant negative correlation (r = −0.61, p = 0.047, n = 12 layers) 
+between cross-layer representational similarity and probe accuracy shows that layers 
+doing redundant processing produce weaker failure localisation signal. This extends 
+Madasu et al. (2024) from model-level head analysis to instance-level failure diagnosis, 
+and suggests that more specialised (less entangled) layer representations would make 
+failures easier to detect and explain.
 
 ---
 
@@ -34,12 +68,12 @@ For each image the pipeline:
 
 | Tag | Class | Trigger |
 |-----|-------|---------|
-| `OOD_FAILURE` | Distribution | Image in sparse CLIP embedding region (mean neighbour distance > 0.50) |
-| `BOUNDARY_FAILURE` | Semantic | Image near decision boundary (neighbourhood purity < 0.70) |
+| `OOD_FAILURE` | Distribution | Mean neighbour distance > 0.35 |
+| `BOUNDARY_FAILURE` | Semantic | Neighbourhood purity < 0.70, multiple labels |
 | `ZERO_SHOT_CONFUSION` | Distribution | CLIP confidence below zero-shot threshold |
-| `FINE_GRAINED_CONFUSION` | Semantic | Low neighbourhood purity without clear boundary |
+| `FINE_GRAINED_CONFUSION` | Semantic | Low neighbourhood purity, no clear boundary |
 | `SCALE_MISMATCH` | Structural | Confidence degrades with extreme object scale |
-| `LOW_TEXTURE_REGION` | Surface | Low-texture surfaces reduce CLIP confidence |
+| `LOW_TEXTURE_REGION` | Surface | Low-texture surfaces reduce confidence |
 | `LIGHTING_EXTREME` | Environmental | Extreme exposure degrades feature extraction |
 
 ---
@@ -54,33 +88,51 @@ cd swegp
 pip install -r requirements.txt
 ```
 
-No GPU required. All components run on CPU. CLIP inference is the bottleneck — expect ~1-2 seconds per image on CPU.
+No GPU required. All components run on CPU.
 
-### 2. Download ImageNet-A (~1.3 GB)
+> **Always run pipeline commands via `python -m` to use the project virtualenv:**
+> ```bash
+> python -m pytest tests/test_pipeline.py -v
+> python -m interpretability.probing --batch batch_results.json
+> ```
 
-Download the tar file directly in your browser:
+### 2. Install Ollama (optional but recommended)
 
+Ollama enables Stage 2 LLM diagnosis. Without it the pipeline falls back to rule-based tags from Layer 1.
+
+```bash
+# macOS / Linux
+curl -fsSL https://ollama.com/install.sh | sh
+ollama pull llama3.2
+ollama serve   # start the server (leave running in a separate terminal)
+```
+
+The pipeline detects automatically whether Ollama is running. No config change needed.
+
+> **Runtime note:** With Ollama enabled, each failure triggers one LLM call (~10s per image on CPU). For 1000 images (~590 failures) expect ~2-3 hours. To reduce runtime, set `LLM_SAMPLE_RATE = 0.2` in `config.py` to call the LLM on 20% of failures only.
+
+### 3. Download ImageNet-A (~1.3 GB)
+
+Download in your browser:
 ```
 https://people.eecs.berkeley.edu/~hendrycks/imagenet-a.tar
 ```
 
-Save it to your project root, then extract:
+Save to your project root and extract:
 
 ```bash
 tar -xf imagenet-a.tar
 ```
 
-This creates an `imagenet-a/` folder containing subfolders named by synset ID (e.g. `n01498041/`, `n02085620/`), each containing images.
+Creates `imagenet-a/` with subfolders per synset (e.g. `n01498041/`).
 
-> **Alternative sources** if the Berkeley URL is slow:
-> - Hugging Face: `https://huggingface.co/datasets/flax-sentence-embeddings/imagenet-a`
-> - Kaggle: search "imagenet-a hendrycks"
+> **Alternative sources:** Hugging Face (`flax-sentence-embeddings/imagenet-a`) or Kaggle (`imagenet-a hendrycks`)
 
 ---
 
 ## Running the Pipeline
 
-All commands should be run from the project root (`swegp/`).
+All commands from the project root (`swegp/`).
 
 ### Step 1 — Prepare the dataset
 
@@ -88,14 +140,12 @@ All commands should be run from the project root (`swegp/`).
 python imagenet_loader.py
 ```
 
-Reads the extracted `imagenet-a/` folder, samples up to `SAMPLE_SIZE` images (default 1000), builds `image_metadata.pkl` with ground-truth labels, and copies images to `images/`.
+Reads `imagenet-a/`, samples `SAMPLE_SIZE` images, builds `image_metadata.pkl` with ground-truth labels, copies images to `images/`.
 
-**Config options** (`config.py`):
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `SAMPLE_SIZE` | `1000` | Images to load from ImageNet-A |
-| `IMAGE_FOLDER` | `images/` | Where images are copied to |
+| Config variable | Default | Description |
+|----------------|---------|-------------|
+| `SAMPLE_SIZE` | `1000` | Images to sample |
+| `IMAGE_FOLDER` | `images/` | Where images are copied |
 
 ---
 
@@ -105,95 +155,116 @@ Reads the extracted `imagenet-a/` folder, samples up to `SAMPLE_SIZE` images (de
 python indexing/faiss_clip_indexer.py
 ```
 
-Generates CLIP embeddings for all images in `image_metadata.pkl` and builds a FAISS flat inner-product index. Saves `vector.index` and `vector.index.paths`.
+Generates CLIP embeddings and builds a FAISS flat inner-product index. Saves `vector.index`.
 
 ---
 
-### Step 3 — Run the interpretability pipeline
+### Step 3 — Run the pipeline
 
 ```bash
 python pipeline.py
 ```
 
-For each image:
-- Extracts CLIP signals (confidence, entropy, neighbourhood purity)
-- Applies ground-truth failure definition (GT label not in CLIP top-5)
-- Runs geometry analysis (OOD vs BOUNDARY classification)
-- Generates remediation recommendations
-
-Writes `batch_results.json`. At the end prints a summary:
+Runs the full integrated pipeline — Layer 1 (interpretability) + Layer 2 (agentic routing) — for every image. Writes `batch_results.json`.
 
 ```
 [Pipeline] Done. 1000 records written to 'batch_results.json'.
   Failures: 589 / 1000 (58.9%)
 ```
 
-**Config options** (`config.py`):
+> **Before each fresh run, clear the history stores to avoid accumulation across runs:**
+> ```bash
+> rm -f tag_history.pkl tag_history.pkl.meta
+> rm -f failure_vector.index failure_vector.index.meta
+> rm -f success_vector.index success_vector.index.meta
+> ```
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `QUERY_SIZE` | `1000` | Images to process per run |
-| `OOD_DISTANCE_THRESHOLD` | `0.50` | Mean neighbour distance above which → OOD |
-| `BOUNDARY_DISTANCE_THRESHOLD` | `0.30` | Neighbourhood purity below which → BOUNDARY |
-| `GEOMETRY_K_NEIGHBOURS` | `20` | Neighbours used for geometry classification |
+| Config variable | Default | Description |
+|----------------|---------|-------------|
+| `QUERY_SIZE` | `1000` | Images to process |
+| `OOD_DISTANCE_THRESHOLD` | `0.35` | Mean distance above which → OOD |
+| `BOUNDARY_DISTANCE_THRESHOLD` | `0.30` | Purity below which → BOUNDARY |
+| `GEOMETRY_K_NEIGHBOURS` | `20` | Neighbours for geometry classification |
 
 ---
 
-### Step 4 — Build probe bank and run entanglement analysis
+### Step 4 — Build probe bank and entanglement scores
 
 ```bash
 python -m interpretability.probing --batch batch_results.json
 ```
 
-This single command does two things:
+**Probe bank** — trains 5-fold cross-validated logistic regression probes (StandardScaler → PCA(50) → LogisticRegression(C=0.01)) on balanced samples at each ViT layer. Saves `probe_bank.pkl`.
 
-**Probe bank** — trains 5-fold cross-validated logistic regression probes on CLIP's internal layer activations for each ViT layer (0–11). Uses PCA (50 components) for dimensionality reduction and balanced class sampling. Saves `probe_bank.pkl`.
-
-**Entanglement analysis** — computes cross-layer representational similarity (cosine similarity between adjacent layer mean activations) and correlates with probe accuracy, extending Madasu et al. (2024). Saves `entanglement_scores.json`.
-
-Expected output:
+**Entanglement** — computes cross-layer cosine similarity and correlates with probe accuracy. Saves `entanglement_scores.json`.
 
 ```
 [Probing] Dataset: 589 failures, 411 successes. Total: 1000.
 Layer  0: test_acc=0.534 ± 0.031
-Layer  2: test_acc=0.631 ± 0.024
 ...
-Layer 10: test_acc=0.709 ± 0.019
+Layer 11: test_acc=0.709 ± 0.019
 [Entanglement] Probing correlation: Negative correlation (r=-0.61, p=0.047)
-[Probing] Entanglement scores saved to 'entanglement_scores.json'.
 ```
 
-> **If you need to rebuild**: `rm probe_bank.pkl` then re-run the command above.
+> **Rebuild:** `rm probe_bank.pkl` then re-run. Re-run `pipeline.py` afterwards so the new probes are used for layer localisation.
 
-**Config options** (`config.py`):
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `PROBE_LAYERS` | `[0..11]` | Which ViT layers to probe |
-| `PROBE_MIN_SAMPLES` | `20` | Minimum samples to train a probe |
-| `ENTANGLEMENT_MAX_IMAGES` | `200` | Images sampled for activation extraction |
+| Config variable | Default | Description |
+|----------------|---------|-------------|
+| `PROBE_LAYERS` | `[0..11]` | ViT layers to probe |
+| `PROBE_MIN_SAMPLES` | `20` | Minimum samples per probe |
+| `ENTANGLEMENT_MAX_IMAGES` | `200` | Images for activation extraction |
 
 ---
 
-### Step 5 — Convert to dashboard format
+### Step 5 — Inspect pipeline results (optional)
+
+```bash
+python inspect_results.py
+```
+
+Prints a quick summary of `batch_results.json` — agentic routing breakdown, geometry split, failure layer distribution, tag frequencies, severity distribution, and a sample failure record. Useful for verifying the pipeline is working correctly before converting to dashboard format.
+
+---
+
+### Step 6 — Convert to dashboard format
 
 ```bash
 python pipeline_to_dashboard.py batch_results.json -o events.json --metadata image_metadata.pkl
 ```
 
-Converts `batch_results.json` into the Pydantic-validated Event schema the dashboard expects. All decision logic is deterministic — no LLM calls at this stage.
+Converts `batch_results.json` to the Pydantic-validated Event schema. Reads agent routing decisions from the batch records — no additional LLM calls.
 
 ---
 
-### Step 6 — Launch the dashboard
+### Step 7 — Launch the dashboard
 
 ```bash
 streamlit run dashboard/app.py
 ```
 
-Opens at `http://localhost:8501`. The dashboard loads `batch_results.json` and `events.json` automatically.
+Opens at `http://localhost:8501`.
 
-Images are rendered directly from the local filesystem via base64 encoding — no static serving configuration needed. Make sure `images/` exists in your project root.
+---
+
+## Running Tests
+
+```bash
+python -m pytest tests/test_pipeline.py -v
+```
+
+Tests cover all pipeline components without requiring ImageNet-A downloaded or Ollama running.
+
+| Class | What it tests |
+|-------|---------------|
+| `TestImageNetALoader` | Synset labels, failure definition, partial string matching, data_dict structure |
+| `TestModelRunner` | ImageNet-A vocabulary (not COCO), top-k=5, GT failure definition both directions |
+| `TestProbing` | Pickle roundtrip, graceful degradation, activation builder, class balancing |
+| `TestGeometry` | OOD classification, result fields, JSON serialisability |
+| `TestRemediation` | OOD/BOUNDARY action types, novel failure condition, serialisability |
+| `TestSchemas` | New taxonomy correct, old tags absent |
+| `TestPipelineToDashboard` | Failure/success conversion, None agent_result, tag sanitisation, valid states |
+| `TestPipelineAuditHelpers` | Tag derivation rules, OOD severity penalty, novel failure logic |
+| `TestEntanglement` | Cross-layer similarity shape/range, identical layer similarity=1.0 |
 
 ---
 
@@ -201,12 +272,26 @@ Images are rendered directly from the local filesystem via base64 encoding — n
 
 | Tab | What It Shows |
 |-----|---------------|
-| **Overview** | Plain-English summary: failure rate, key findings, layer accuracy chart, failure type breakdown |
-| **Failure Review** | Browsable queue of all misclassified images — what CLIP predicted vs. ground truth, failure type, remediation steps |
-| **Failure Library** | Failures grouped by tag type with severity distribution |
-| **Analytics** | Failure mode breakdown, CLIP signal distributions, layer-wise probe accuracy chart, entanglement panel |
-| **Audit Log** | Reviewer action log, exportable as CSV |
+| **Overview** | Plain-English summary: failure rate, layer accuracy chart with interpretation, failure type breakdown |
+| **Failure Review** | Every misclassified image — GT vs CLIP prediction, failure type, layer localisation, remediation steps, agent routing decision |
+| **Failure Library** | Failures grouped by tag with severity distribution |
+| **Analytics** | Signal distributions, layer probe accuracy chart, entanglement panel (r=−0.61, p=0.047) |
+| **Audit Log** | Reviewer actions, exportable CSV |
 
+---
+
+## Generated Files
+
+| Step | File(s) | Description |
+|------|---------|-------------|
+| `imagenet_loader.py` | `image_metadata.pkl`, `images/` | GT-labelled metadata + images |
+| `faiss_clip_indexer.py` | `vector.index` | CLIP embedding index |
+| `pipeline.py` | `batch_results.json` | Full pipeline output |
+| `pipeline.py` | `tag_history.pkl`, `failure_vector.index`, `success_vector.index` | History stores |
+| `interpretability/probing.py` | `probe_bank.pkl` | Trained layer probes |
+| `interpretability/probing.py` | `entanglement_scores.json` | Entanglement + correlation |
+| `inspect_results.py` | _(terminal output)_ | Pipeline result summary |
+| `pipeline_to_dashboard.py` | `events.json` | Dashboard-ready records |
 
 ---
 
@@ -214,41 +299,47 @@ Images are rendered directly from the local filesystem via base64 encoding — n
 
 ```
 swegp/
-├── config.py                        # Central config (thresholds, paths, model names)
-├── schemas.py                       # Data models and failure mode taxonomy (v2.0)
-├── imagenet_a_loader.py             # Downloads ImageNet-A, builds image_metadata.pkl
-├── pipeline.py                      # Coordinator: runs interpretability pipeline
-├── pipeline_audit.py                # Per-image: signals → geometry → remediation
-├── pipeline_to_dashboard.py         # Converts batch_results.json → events.json
+├── config.py                        # Central config
+├── schemas.py                       # Data models + failure taxonomy (v2.0)
+├── imagenet_a_loader.py             # ImageNet-A download + metadata builder
+├── inspect_results.py               # Quick pipeline result summary script
+├── pipeline.py                      # Pipeline coordinator
+├── pipeline_audit.py                # Per-image: Layer 1 + Layer 2
+├── pipeline_to_dashboard.py         # batch_results.json → events.json
 ├── requirements.txt
 │
 ├── indexing/
-│   ├── faiss_clip_indexer.py        # CLIP embeddings + FAISS index creation
-│   └── retrieval.py                 # Image-to-image similarity search
+│   ├── faiss_clip_indexer.py        # CLIP embeddings + FAISS index
+│   └── retrieval.py                 # Similarity search
 │
 ├── inference/
-│   └── model_runner.py              # CLIP signal extraction (GT-grounded failure)
+│   ├── model_runner.py              # CLIP signal extraction (GT-grounded)
+│   └── llm_client.py               # Ollama OpenAI-compatible client
 │
 ├── interpretability/
-│   ├── probing.py                   # Layer-wise probing + probe bank training
-│   ├── geometry.py                  # OOD vs BOUNDARY geometry classification
+│   ├── probing.py                   # Layer-wise probing + CV probe bank
+│   ├── geometry.py                  # OOD vs BOUNDARY classification
 │   ├── remediation.py               # Rule-based remediation + RAG history
-│   └── entanglement.py              # Cross-layer similarity + probing correlation
+│   └── entanglement.py              # Cross-layer similarity + correlation
+│
+├── tagging/
+│   └── rag_tagger.py                # LLM-grounded failure diagnosis (Stage 2)
 │
 ├── stores/
-│   ├── tag_history_store.py         # Cache of previously seen failure embeddings
+│   ├── tag_history_store.py         # Fast repeat-failure lookup
 │   └── failure_history_store.py     # Dual FAISS pools: failure + success
 │
 ├── dashboard/
 │   ├── app.py                       # Streamlit entry point (5 tabs)
+│   ├── agent.py                     # 3-stage agentic routing logic
 │   ├── components/
 │   │   ├── overview.py              # Plain-English landing page
 │   │   ├── probing_view.py          # Layer probe accuracy chart
-│   │   ├── entanglement_view.py     # Entanglement scores + correlation panel
+│   │   ├── entanglement_view.py     # Entanglement + correlation panel
 │   │   ├── analytics.py             # Analytics tab
-│   │   ├── detail_page.py           # Single event detail view
-│   │   ├── grid_view.py             # Event grid / failure review queue
-│   │   ├── failure_library.py       # Failures grouped by tag
+│   │   ├── detail_page.py           # Single event detail
+│   │   ├── grid_view.py             # Failure review queue
+│   │   ├── failure_library.py       # Failures by tag
 │   │   └── audit_log.py             # Reviewer action log
 │   ├── data/
 │   │   ├── schemas.py               # Pydantic Event schema
@@ -256,7 +347,8 @@ swegp/
 │   └── evaluation/                  # Metrics, baselines, comparison harness
 │
 └── tests/
-    ├── test_evaluation.py
+    ├── test_pipeline.py             # Full pipeline component tests
+    ├── test_evaluation.py           # Dashboard evaluation metrics
     └── test_failure_history_store.py
 ```
 
@@ -267,17 +359,19 @@ swegp/
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `SAMPLE_SIZE` | `1000` | Images loaded from ImageNet-A |
-| `QUERY_SIZE` | `1000` | Images processed per pipeline run |
+| `QUERY_SIZE` | `1000` | Images processed per run |
 | `MODEL_NAME` | `clip-ViT-B-32` | CLIP model variant |
-| `FAILURE_CONFIDENCE_THRESHOLD` | `0.50` | Heuristic fallback (GT label used when available) |
-| `CLIP_HIGH_ENTROPY_THRESHOLD` | `2.1` | Entropy above this → failure candidate |
+| `FAILURE_CONFIDENCE_THRESHOLD` | `0.50` | Heuristic fallback confidence gate |
+| `CLIP_HIGH_ENTROPY_THRESHOLD` | `2.1` | Entropy above → failure candidate |
 | `PROBE_LAYERS` | `[0..11]` | ViT layers to probe |
-| `OOD_DISTANCE_THRESHOLD` | `0.50` | Mean neighbour distance → OOD |
-| `BOUNDARY_DISTANCE_THRESHOLD` | `0.30` | Neighbourhood purity threshold → BOUNDARY |
+| `OOD_DISTANCE_THRESHOLD` | `0.35` | Mean neighbour distance → OOD |
+| `BOUNDARY_DISTANCE_THRESHOLD` | `0.30` | Neighbourhood purity → BOUNDARY |
 | `GEOMETRY_K_NEIGHBOURS` | `20` | K for neighbourhood analysis |
-| `EARLY_LAYER_THRESHOLD` | `3` | Layers 0–3 considered early (low-level) |
-| `LATE_LAYER_THRESHOLD` | `9` | Layers 9+ considered late (semantic) |
+| `EARLY_LAYER_THRESHOLD` | `3` | Layers 0–3 = low-level features |
+| `LATE_LAYER_THRESHOLD` | `9` | Layers 9+ = semantic features |
 | `ENTANGLEMENT_MAX_IMAGES` | `200` | Images for activation extraction |
+| `KNOWN_FAILURE_THRESHOLD` | `0.85` | Agent Stage 1 similarity cutoff |
+| `LLM_MODEL_NAME` | `llama3.2` | Ollama model for Stage 2 diagnosis |
 | `IMAGE_FOLDER` | `images/` | Source images directory |
 | `BATCH_OUTPUT_PATH` | `batch_results.json` | Pipeline output path |
 
@@ -287,6 +381,6 @@ swegp/
 
 **Dataset**: Hendrycks et al. (2021). *Natural Adversarial Examples*. CVPR 2021. [arXiv:1907.07174](https://arxiv.org/abs/1907.07174)
 
-**Entanglement analysis**: Madasu et al. (2024). *Quantifying and Enabling the Interpretability of CLIP-like Models*. [arXiv:2409.06579](https://arxiv.org/abs/2409.06579)
+**Entanglement**: Madasu et al. (2024). *Quantifying and Enabling the Interpretability of CLIP-like Models*. [arXiv:2409.06579](https://arxiv.org/abs/2409.06579)
 
 **CLIP**: Radford et al. (2021). *Learning Transferable Visual Models From Natural Language Supervision*. ICML 2021.

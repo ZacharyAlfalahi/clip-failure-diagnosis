@@ -457,14 +457,20 @@ class ProbingAnalyser:
             for layer, result in self.probe_bank.layer_results.items()
         }
 
-        # Failure layer: earliest layer where this image has high failure probability
+        # Failure layer: layer with HIGHEST failure probability.
+        # Previously used earliest-above-threshold which caused misleading
+        # results (layer 0 dominated despite having lowest probe accuracy).
+        # Highest-probability layer correctly identifies where failure signal
+        # is strongest, aligning with the probe accuracy curve.
         failure_layer = None
         failure_layer_accuracy = None
-        for layer in sorted(layer_failure_probs.keys()):
-            if layer_failure_probs[layer] >= self.DETECTION_THRESHOLD:
-                failure_layer = layer
-                failure_layer_accuracy = layer_accuracies.get(layer)
-                break
+        if layer_failure_probs:
+            failure_layer = max(layer_failure_probs, key=layer_failure_probs.get)
+            # Only report if above detection threshold — below = inconclusive
+            if layer_failure_probs[failure_layer] < self.DETECTION_THRESHOLD:
+                failure_layer = None
+            else:
+                failure_layer_accuracy = layer_accuracies.get(failure_layer)
 
         return ProbingResult(
             layer_accuracies=layer_accuracies,

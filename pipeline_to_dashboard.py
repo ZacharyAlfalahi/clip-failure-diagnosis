@@ -305,7 +305,7 @@ def convert(batch: dict, metadata: dict) -> list[dict]:
             "cross_model_disagreement": r.get("cross_model_disagreement"),
             "failure_diagnosis": failure_diagnosis,
             "_interpretability": r.get("interpretability"),
-            "_agent_route": r.get("agent_result", {}).get("route", r.get("route", "")),
+            "_agent_route": (r.get("agent_result") or {}).get("route", r.get("route", "")),
             "_agent_severity": _safe_float((r.get("agent_result") or {}).get("severity")),
             "_is_failure": bool(r.get("is_failure_candidate", False)),
             "_ground_truth_label": (

@@ -285,23 +285,84 @@ def run_audit_batch(image_paths: list, clip_model, faiss_index, data_dict: dict)
                 except Exception as e:
                     print(f"[Audit] LLM diagnosis failed for {image_path_str}: {e}")
 
-            # Run 3-stage agent pipeline
-            diagnosis_dict = llm_diagnosis.to_dict() if llm_diagnosis else None
-            agent_result = run_failure_agent_pipeline(
-                signals=enriched_signals,
-                disagreement=signal_result.disagreement.to_dict(),
-                failure_neighbours=failure_neighbours,
-                contrastive_neighbours=contrastive_neighbours,
-                diagnosis_result=diagnosis_dict,
+            # Check whether interpretability produced a clean signal.
+            # If both probing and geometry are inconclusive, this is a
+            # genuinely novel failure — the system has hit its diagnostic
+            # limit, not just an unseen image.
+            is_interpretability_ambiguous = (
+                probing_result.failure_layer is None
+                and geometry_result.failure_type == "AMBIGUOUS"
             )
 
-            # Derive final tags — prefer LLM diagnosis, fall back to interpretability rules
-            if llm_diagnosis and llm_diagnosis.tags:
-                tags = llm_diagnosis.tags
-                summary = llm_diagnosis.summary if hasattr(llm_diagnosis, "summary") else remediation_result.overall_summary
+            if is_interpretability_ambiguous:
+                # Stage 3: Novel failure — bypass agent routing entirely.
+                # The agent's novelty_threshold check would just fire on
+                # similarity, but that's not the same as being unexplained.
+                # This fires specifically when the system cannot diagnose it.
+                agent_result = {
+                    "decision": "novel_failure_review",
+                    "confidence": 0.0,
+                    "reasoning": (
+                        "Failure is unexplained by the interpretability framework — "
+                        "layer probing was inconclusive (no failure layer detected) "
+                        "and embedding geometry is ambiguous (neither OOD nor BOUNDARY). "
+                        "Human review required to expand the failure taxonomy."
+                    ),
+                    "annotation_state": "novel_failure",
+                    "route": "novel_failure",
+                    "severity": severity,
+                    "quality_check": {"passed": True, "reason": "", "metrics": {}},
+                    "retrieval_route": {"status": "pass", "cluster_id": None,
+                                       "max_similarity": 0.0, "avg_similarity": 0.0,
+                                       "num_above_threshold": 0, "route": "low_similarity",
+                                       "history_cos_sim": None},
+                    "tag_trust": {"status": "human_review", "tag_agreement": 0.0,
+                                  "confidence": 0.0, "reasoning": "Interpretability ambiguous."},
+                    "llm_confidence": 0.0,
+                    "quality_score": 0.0,
+                    "evidence_strength": 0.0,
+                }
+                tags = [ZERO_SHOT_CONFUSION]  # safest default tag
+                summary = agent_result["reasoning"]
             else:
-                tags = _tags_from_interpretability(interp, signal_result.signals)
-                summary = remediation_result.overall_summary
+                # Stages 1 & 2: Run agent pipeline with enriched signals
+                diagnosis_dict = llm_diagnosis.to_dict() if llm_diagnosis else None
+                agent_result = run_failure_agent_pipeline(
+                    signals=enriched_signals,
+                    disagreement=signal_result.disagreement.to_dict(),
+                    failure_neighbours=failure_neighbours,
+                    contrastive_neighbours=contrastive_neighbours,
+                    diagnosis_result=diagnosis_dict,
+                )
+
+                # Override agent novel_failure_review only when LLM was NOT available.
+                # When Ollama is running, the agent's Stage 2 LLM diagnosis has already
+                # produced a causal tag — trust its routing decision.
+                # When Ollama is down, the agent had no LLM to work with so its
+                # novel_failure_review is based on similarity alone (unreliable on
+                # early runs with sparse history). In that case, fall back to
+                # interpretability-grounded send_to_review instead of human review.
+                if (
+                    agent_result.get("decision") == "novel_failure_review"
+                    and not _llm_is_available()
+                ):
+                    agent_result["decision"] = "send_to_review"
+                    agent_result["annotation_state"] = "human_review"
+                    agent_result["route"] = "interpretability"
+                    agent_result["reasoning"] = (
+                        f"LLM unavailable. No similar past failures found but failure "
+                        f"is diagnosable — geometry={geometry_result.failure_type}, "
+                        f"failure_layer={probing_result.failure_layer}. "
+                        f"{remediation_result.overall_summary}"
+                    )
+
+                # Derive final tags — prefer LLM diagnosis, fall back to interpretability rules
+                if llm_diagnosis and llm_diagnosis.tags:
+                    tags = llm_diagnosis.tags
+                    summary = llm_diagnosis.summary if hasattr(llm_diagnosis, "summary") else remediation_result.overall_summary
+                else:
+                    tags = _tags_from_interpretability(interp, signal_result.signals)
+                    summary = remediation_result.overall_summary
 
             tagging_result = TaggingResult(
                 tags=tags,

@@ -5,7 +5,7 @@ writes batch_results.json.
 
 Usage:
     # Step 1 — download data and build FAISS index
-    python imagenet_a_loader.py
+    python imagenet_loader.py
     python indexing/faiss_clip_indexer.py
 
     # Step 2 — run interpretability pipeline
@@ -34,7 +34,7 @@ def _discover_images(folder: str, extensions: set) -> list[Path]:
     if not root.exists():
         raise FileNotFoundError(
             f"Image folder not found: {folder}\n"
-            "Run: python imagenet_a_loader.py"
+            "Run: python imagenet_loader.py"
         )
     return sorted(p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in extensions)
 
