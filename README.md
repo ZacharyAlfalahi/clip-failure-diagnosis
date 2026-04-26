@@ -40,6 +40,14 @@ GroundingDINO signals now drive `CROWDING_FAILURE` and contribute to `ZERO_SHOT_
 
 ## Setup
 
+### 0. Activate the virtual environment
+
+All commands below assume the project's virtual environment is active. From the project root:
+
+```bash
+source .venv/bin/activate
+```
+
 ### 1. Install dependencies
 
 ```bash

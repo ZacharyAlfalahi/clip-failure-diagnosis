@@ -46,7 +46,25 @@ SAM_MODEL_TYPE = "vit_h"
 # ---------------------------------------------------------------------------
 # GroundingDINO config
 # ---------------------------------------------------------------------------
-DINO_CONFIG_PATH = "groundingdino/config/GroundingDINO_SwinT_OGC.py"
+# The config file ships inside the installed package; resolve from there so
+# `bash install.sh` is sufficient and no extra checkout/copy is needed.
+def _resolve_dino_config_path() -> str:
+    try:
+        import os
+        import groundingdino
+        candidate = os.path.join(
+            os.path.dirname(groundingdino.__file__),
+            "config",
+            "GroundingDINO_SwinT_OGC.py",
+        )
+        if os.path.exists(candidate):
+            return candidate
+    except Exception:
+        pass
+    return "groundingdino/config/GroundingDINO_SwinT_OGC.py"
+
+
+DINO_CONFIG_PATH = _resolve_dino_config_path()
 DINO_CHECKPOINT_PATH = "groundingdino_swint_ogc.pth"
 DINO_BOX_THRESHOLD = 0.3
 DINO_TEXT_THRESHOLD = 0.25

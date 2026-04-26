@@ -57,11 +57,36 @@ _cached_dino_model = None
 # Model loading
 # ---------------------------------------------------------------------------
 
+def _patch_bert_for_groundingdino() -> None:
+    """ GroundingDINO's vendored bertwarper calls bert_model.get_head_mask(...),
+    which was removed from BertModel in transformers >= 4.42 and is gone
+    entirely in 5.x. DINO only ever calls it with head_mask=None, so a
+    minimal stub is safe. Idempotent; safe to call repeatedly.
+    """
+    try:
+        from transformers import BertModel
+    except Exception:
+        return
+    if hasattr(BertModel, "get_head_mask"):
+        return
+
+    def get_head_mask(self, head_mask, num_hidden_layers, is_attention_chunked=False):
+        if head_mask is None:
+            return [None] * num_hidden_layers
+        # DINO never exercises this path; expose a clear failure if it ever does.
+        raise NotImplementedError(
+            "BertModel.get_head_mask stub does not support non-None head_mask"
+        )
+
+    BertModel.get_head_mask = get_head_mask
+
+
 def load_dino_model():
     """ Load GroundingDINO model. Returns model or None if unavailable."""
     global _cached_dino_model
     if _cached_dino_model is not None:
         return _cached_dino_model
+    _patch_bert_for_groundingdino()
     try:
         from groundingdino.util.inference import load_model
         model = load_model(config.DINO_CONFIG_PATH, config.DINO_CHECKPOINT_PATH)
