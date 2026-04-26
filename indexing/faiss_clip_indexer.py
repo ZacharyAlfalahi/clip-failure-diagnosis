@@ -7,6 +7,10 @@ Supports:
 """
 
 import os
+os.environ["OMP_NUM_THREADS"] = "1"
+os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
+os.environ["TOKENIZERS_PARALLELISM"] = "false"
+
 import glob
 import faiss
 import numpy as np

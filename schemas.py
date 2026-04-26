@@ -44,70 +44,93 @@ AllowedTag = FailureModeTag
 FAILURE_TAG_DEFINITIONS: dict[str, dict] = {
     "ZERO_SHOT_CONFUSION": {
         "class": "Distribution",
-        "models": ["CLIP", "DINO"],
+        "models": ["CLIP", "SAM", "DINO"],
         "definition": (
-            "Image falls outside the training distribution; all models "
-            "show low confidence and high entropy, indicating the input "
-            "is unrecognised by all encoders."
+            "All three models (CLIP, SAM, DINO) simultaneously fail — CLIP "
+            "confidence is very low and entropy very high, indicating the image "
+            "is unrecognised across the board. Distinct from FINE_GRAINED_CONFUSION: "
+            "ZERO_SHOT means all models fail together, not just CLIP neighbourhood "
+            "purity being low while other signals remain acceptable."
         ),
     },
     "BOUNDARY_AMBIGUITY": {
         "class": "Boundary",
         "models": ["SAM"],
         "definition": (
-            "Ambiguous or low-contrast edges prevent SAM from producing "
-            "stable masks; mask boundary pixel ratio is high relative to "
-            "mask area."
+            "SAM-specific failure: mask boundary pixels are disproportionately "
+            "high relative to mask area and/or mask stability score is low. CLIP "
+            "and DINO signals may be entirely normal. Distinct from "
+            "OCCLUSION_FAILURE: this tag is about inherently ambiguous or "
+            "low-contrast edges, not objects being hidden by other objects."
         ),
     },
     "FINE_GRAINED_CONFUSION": {
         "class": "Semantic",
         "models": ["CLIP"],
         "definition": (
-            "Image contains visually similar subcategories; CLIP embedding "
-            "sits in a low-purity neighbourhood shared by multiple "
-            "fine-grained classes."
+            "CLIP-specific failure: neighbourhood purity is low — the embedding "
+            "sits in a region shared by multiple fine-grained subclasses — but "
+            "CLIP confidence is not in zero-shot territory. SAM and DINO may "
+            "perform normally. Distinct from ZERO_SHOT_CONFUSION: the model "
+            "recognises that something is present but cannot discriminate between "
+            "visually similar subcategories."
         ),
     },
     "OCCLUSION_FAILURE": {
         "class": "Structural",
         "models": ["SAM"],
         "definition": (
-            "Significant object occlusion causes mask fragmentation in SAM."
+            "SAM-specific structural failure: mask fragmentation index is high "
+            "because part of the object is hidden by another object, causing SAM "
+            "to produce disconnected mask pieces. Distinct from BOUNDARY_AMBIGUITY: "
+            "the cause is objects blocking each other, not inherently ambiguous "
+            "edges; fragmentation (not boundary ratio) is the primary signal."
         ),
     },
     "SCALE_MISMATCH": {
         "class": "Structural",
         "models": ["CLIP", "SAM"],
         "definition": (
-            "Model performance degrades on objects that are very small or "
-            "very large relative to the image; confidence drops with "
-            "extreme object scales."
+            "Both CLIP and SAM degrade because the object occupies an extreme "
+            "fraction of the image — either very small (fine patch detail lost) "
+            "or very large (exceeds model receptive field). The scale of the "
+            "object relative to the image, not texture or lighting, is the "
+            "primary cause of the confidence drop."
         ),
     },
     "LOW_TEXTURE_REGION": {
         "class": "Surface",
         "models": ["CLIP", "SAM", "DINO"],
         "definition": (
-            "Low-texture surfaces (smooth walls, sky, uniform backgrounds) "
-            "reduce all model confidence because visual features are absent."
+            "All three models degrade uniformly with no single model "
+            "markedly worse than the others. The scene contains smooth, "
+            "featureless, or uniform surfaces (walls, sky, plain backgrounds) "
+            "where visual features are simply absent. Distinct from "
+            "LIGHTING_EXTREME: LOW_TEXTURE is a surface property — DINO also "
+            "struggles; in LIGHTING_EXTREME, DINO can still localise objects "
+            "because it uses bounding boxes rather than pixel features."
         ),
     },
     "LIGHTING_EXTREME": {
         "class": "Environmental",
         "models": ["CLIP", "SAM"],
         "definition": (
-            "Extreme over- or under-exposure degrades feature extraction in "
-            "CLIP and prevents SAM from detecting stable boundaries."
+            "CLIP and SAM degrade due to extreme over- or under-exposure, but "
+            "GroundingDINO can still localise objects because it relies on "
+            "bounding-box regression rather than pixel feature extraction. The "
+            "scene has visibly blown-out or near-black regions. Distinct from "
+            "LOW_TEXTURE_REGION: DINO still works in LIGHTING_EXTREME; in "
+            "LOW_TEXTURE all three models are equally poor."
         ),
     },
     "CROWDING_FAILURE": {
         "class": "Structural",
         "models": ["DINO"],
         "definition": (
-            "Dense scenes with too many objects cause GroundingDINO detection "
-            "overload; fires when dino_detection_count exceeds "
-            "DINO_CROWDING_COUNT_THRESHOLD."
+            "DINO-specific failure: detection count is very high, indicating the "
+            "scene is dense with objects and GroundingDINO is overwhelmed. "
+            "Individual CLIP and SAM signals for any single object may still be "
+            "acceptable. The defining signal is a high dino_detection_count."
         ),
     },
 }

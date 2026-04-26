@@ -88,7 +88,7 @@ CLIP_HIGH_ENTROPY_THRESHOLD = 2.1
 CLIP_LOW_MARGIN_THRESHOLD = 0.02
 SAM_BOUNDARY_AMBIGUITY_THRESHOLD = 0.40
 SAM_NO_MASK_THRESHOLD = 0          # sam_mask_count == 0
-SPATIAL_SEMANTIC_THRESHOLD = 0.40  # clip_neighbourhood_purity below → inconsistent
+SPATIAL_SEMANTIC_THRESHOLD = 0.15  # clip_neighbourhood_purity below → inconsistent; calibrated to ~p25 of observed distribution (mean 0.24, max 0.42)
 COVERAGE_RATIO_MAX = 10            # sam_mask_count / dino_count ratio above → inconsistent
 SCENE_CONSISTENCY_FAIL_THRESHOLD = 0.67  # score < this → failure candidate
 DINO_CROWDING_COUNT_THRESHOLD = 15      # DINO detection count above → CROWDING_FAILURE

@@ -96,6 +96,7 @@ def _render_grid_card(event, store, reviewer: str) -> None:
     card_class = "grid-card grid-card-selected" if is_selected else "grid-card"
     img_url = coco_image_url(event.coco_image_id)
 
+    severity_div = f'<div style="margin-top:4px;text-align:right;">{severity_html}</div>' if severity_html else ""
     card_html = (
         f'<div class="{card_class}">'
         f'<img src="{img_url}" alt="{eid}" loading="lazy" onerror="this.style.display=\'none\'">'
@@ -108,7 +109,7 @@ def _render_grid_card(event, store, reviewer: str) -> None:
         f'<span style="font-family:{Typography.MONO_FAMILY};font-size:11px;color:{color};">Conf: {agent.confidence:.0%}</span>'
         f'<span class="agent-badge" style="background:{state_dim};color:{state_color};font-size:10px;">{state_label}</span>'
         f'</div>'
-        f'{"<div style=\"margin-top:4px;text-align:right;\">" + severity_html + "</div>" if severity_html else ""}'
+        f'{severity_div}'
         f'</div></div>'
     )
     st.markdown(card_html, unsafe_allow_html=True)

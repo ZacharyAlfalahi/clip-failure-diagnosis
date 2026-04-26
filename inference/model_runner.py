@@ -448,10 +448,11 @@ def extract_dino_signals(
 
         _, image = load_image(image_path)
         dino_device = _get_model_device(dino_model)
+        caption = " . ".join(clip_top_categories) if clip_top_categories else config.DINO_TEXT_PROMPT
         boxes, logits, phrases = predict(
             model=dino_model,
             image=image,
-            caption=config.DINO_TEXT_PROMPT,
+            caption=caption,
             box_threshold=config.DINO_BOX_THRESHOLD,
             text_threshold=config.DINO_TEXT_THRESHOLD,
             device=dino_device,
@@ -645,19 +646,20 @@ def run_signal_extraction(
         signals.clip_retrieval_instability = tier2["clip_retrieval_instability"]
         signals.sam_prompt_sensitivity = tier2["sam_prompt_sensitivity"]
 
-        dino_out = extract_dino_signals(
-            image_path=image_path,
-            clip_top_categories=clip_out["_clip_top_categories"],
-            dino_model=dino_model,
-        )
-        signals.dino_detection_confidence = dino_out["dino_detection_confidence"]
-        signals.dino_detection_count = dino_out["dino_detection_count"]
-        signals.dino_box_entropy = dino_out["dino_box_entropy"]
-        signals.dino_localization_stability = dino_out["dino_localization_stability"]
-        signals.dino_clip_label_agreement = dino_out["dino_clip_label_agreement"]
-        signals.low_detection_confidence = dino_out["low_detection_confidence"]
+    # DINO runs on all images for genuine tri-model scene consistency
+    dino_out = extract_dino_signals(
+        image_path=image_path,
+        clip_top_categories=clip_out["_clip_top_categories"],
+        dino_model=dino_model,
+    )
+    signals.dino_detection_confidence = dino_out["dino_detection_confidence"]
+    signals.dino_detection_count = dino_out["dino_detection_count"]
+    signals.dino_box_entropy = dino_out["dino_box_entropy"]
+    signals.dino_localization_stability = dino_out["dino_localization_stability"]
+    signals.dino_clip_label_agreement = dino_out["dino_clip_label_agreement"]
+    signals.low_detection_confidence = dino_out["low_detection_confidence"]
 
-    # --- Scene consistency (after Tier-2 so dino_count is populated) ---
+    # --- Scene consistency (after DINO so dino_count is populated) ---
     disagreement, intermediates = compute_scene_consistency(
         clip_confidence=signals.clip_confidence,
         clip_neighbourhood_purity=signals.clip_neighbourhood_purity,
@@ -694,6 +696,7 @@ def run_batch_signal_extraction(
     faiss_index,
     data_dict: dict,
     mode: str = "batch",
+    dino_model=None,
 ) -> list[SignalExtractionResult]:
     """ Run signal extraction over multiple images.
 
@@ -767,14 +770,26 @@ def run_batch_signal_extraction(
             signals.clip_retrieval_instability = tier2["clip_retrieval_instability"]
             signals.sam_prompt_sensitivity = tier2["sam_prompt_sensitivity"]
 
-        # Scene consistency (dino_count=None — batch path doesn't run DINO)
+        # DINO runs on all images for genuine tri-model scene consistency
+        dino_out = extract_dino_signals(
+            image_path=path,
+            clip_top_categories=clip_out["_clip_top_categories"],
+            dino_model=dino_model,
+        )
+        signals.dino_detection_confidence = dino_out["dino_detection_confidence"]
+        signals.dino_detection_count = dino_out["dino_detection_count"]
+        signals.dino_box_entropy = dino_out["dino_box_entropy"]
+        signals.dino_localization_stability = dino_out["dino_localization_stability"]
+        signals.dino_clip_label_agreement = dino_out["dino_clip_label_agreement"]
+        signals.low_detection_confidence = dino_out["low_detection_confidence"]
+
         disagreement, intermediates = compute_scene_consistency(
             clip_confidence=signals.clip_confidence,
             clip_neighbourhood_purity=signals.clip_neighbourhood_purity,
             sam_mask_count=len(sam_out["_sam_masks"]),
             sam_boundary_ambiguity=signals.sam_boundary_ambiguity,
             sam_iou_score=signals.sam_iou_score,
-            dino_count=None,
+            dino_count=signals.dino_detection_count,
         )
         signals.spatial_semantic_consistency = intermediates["spatial_semantic_consistency"]
         signals.spatial_semantic_inconsistent = intermediates["spatial_semantic_inconsistent"]

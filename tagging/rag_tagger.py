@@ -24,15 +24,20 @@ Your job is to assign structured tags to a query image based on its metadata and
 ## Allowed Tags (you MUST only use tags from this list):
 {allowed_tags}
 
-## Tag Definitions:
-- ZERO_SHOT_CONFUSION: Image falls outside training distribution; all models show low confidence and high entropy
-- BOUNDARY_AMBIGUITY: Ambiguous edges; SAM produces unstable masks with high boundary pixel ratio
-- FINE_GRAINED_CONFUSION: Visually similar subcategories; CLIP embedding in low-purity neighbourhood
-- OCCLUSION_FAILURE: Significant occlusion causes mask fragmentation in SAM
-- SCALE_MISMATCH: Performance degrades on very small or very large objects
-- LOW_TEXTURE_REGION: Low-texture surfaces reduce all model confidence; absent visual features
-- LIGHTING_EXTREME: Extreme over/under-exposure degrades CLIP features and SAM boundaries
-- CROWDING_FAILURE: Dense scenes exceed DINO detection capacity; count above threshold
+## Tag Definitions (use the signal patterns below to assign the correct tag):
+- ZERO_SHOT_CONFUSION: All three models (CLIP, SAM, DINO) fail simultaneously. CLIP confidence is very low and entropy very high — the image is unrecognised across the board. Not the same as FINE_GRAINED_CONFUSION, which is a CLIP-only neighbourhood confusion while other models remain functional.
+- BOUNDARY_AMBIGUITY: SAM-specific failure. Mask boundary pixels are disproportionately high and/or mask stability score is low. CLIP and DINO may be normal. Not the same as OCCLUSION_FAILURE, which involves objects blocking each other rather than inherently ambiguous edges.
+- FINE_GRAINED_CONFUSION: CLIP-specific failure. Neighbourhood purity is low — embedding sits in a region shared by similar subclasses — but CLIP confidence is not in zero-shot territory. SAM and DINO may be normal. Not the same as ZERO_SHOT_CONFUSION: the model recognises something is present but cannot discriminate between similar subcategories.
+- OCCLUSION_FAILURE: SAM-specific structural failure. Mask fragmentation index is high because part of the object is hidden by another object. Not the same as BOUNDARY_AMBIGUITY: occlusion causes disconnected mask pieces, not just high boundary ratios on a continuous mask.
+- SCALE_MISMATCH: Both CLIP and SAM degrade because the object is at an extreme scale — very small or very large relative to the image. Scale is the cause, not texture or lighting.
+- LOW_TEXTURE_REGION: All three models degrade uniformly with no single model markedly worse. Scene contains smooth, featureless, or uniform surfaces. Distinct from LIGHTING_EXTREME: in LOW_TEXTURE, DINO also struggles; in LIGHTING_EXTREME, DINO can still detect objects.
+- LIGHTING_EXTREME: CLIP and SAM degrade from extreme over- or under-exposure; DINO can still localise objects. Bright blown-out or near-black regions are the distinguishing visual cue.
+- CROWDING_FAILURE: DINO-specific failure. Detection count is very high — scene is densely packed with objects. Individual CLIP and SAM signals may be acceptable.
+
+## Disambiguation (apply these rules when two tags seem to fit):
+- ZERO_SHOT vs FINE_GRAINED: ZERO_SHOT = all models fail; FINE_GRAINED = only CLIP neighbourhood purity is poor while other signals are acceptable
+- OCCLUSION vs SCALE_MISMATCH: OCCLUSION = mask fragmentation from hidden objects; SCALE = uniform signal drop caused by object size extremes
+- LOW_TEXTURE vs LIGHTING_EXTREME: LOW_TEXTURE = DINO also poor, surfaces are smooth/uniform; LIGHTING_EXTREME = DINO still works, exposure is the issue
 
 ## Query Image:
 {query_event_block}
@@ -88,6 +93,12 @@ confirmed failures, and contrastive successes.
 
 ## Contrastive Successes:
 {contrastive_block}
+
+## Disambiguation (apply these rules when two tags seem to fit):
+- ZERO_SHOT vs FINE_GRAINED: ZERO_SHOT = all models fail simultaneously; FINE_GRAINED = only CLIP neighbourhood purity is poor while other signals remain acceptable
+- OCCLUSION vs SCALE_MISMATCH: OCCLUSION = mask fragmentation from objects blocking each other; SCALE = uniform signal drop caused by object size extremes
+- LOW_TEXTURE vs LIGHTING_EXTREME: LOW_TEXTURE = DINO also struggles, surfaces are smooth/uniform; LIGHTING_EXTREME = DINO still detects objects, extreme exposure is the issue
+- BOUNDARY_AMBIGUITY vs OCCLUSION: BOUNDARY = ambiguous or low-contrast edges on a continuous mask; OCCLUSION = disconnected mask fragments caused by a hidden object
 
 ## Task:
 Reason step-by-step:
