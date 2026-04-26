@@ -1,20 +1,10 @@
 """ CLIP Signal Extraction
 ===========================
-Extracts confidence signals from CLIP only. SAM and GroundingDINO have
-been removed — the interpretability pipeline (probing + geometry) provides
-richer, more actionable diagnostics than cross-model signal aggregation.
+Extracts confidence signals from CLIP. Uses ImageNet-A for ground-truth
+grounded failure definition: failure = GT label not in CLIP top-5.
 
-Signals extracted:
-  clip_confidence         — max softmax probability over COCO-80 categories
-  clip_entropy            — Shannon entropy of the softmax distribution
-  clip_neighbourhood_purity — label purity of k nearest FAISS neighbours
-  clip_margin             — gap between top-1 and top-2 softmax probabilities
-  clip_retrieval_instability — Jaccard distance under embedding perturbation
-                               (Tier 2, failure candidates only)
-
-Failure candidate gate:
-  is_failure_candidate = clip_confidence < FAILURE_CONFIDENCE_THRESHOLD
-                       OR clip_entropy    > CLIP_HIGH_ENTROPY_THRESHOLD
+Falls back to confidence threshold if no ground truth is available
+(e.g. when running on unlabelled images).
 """
 
 from __future__ import annotations
@@ -48,7 +38,215 @@ COCO_CATEGORIES: tuple[str, ...] = (
     "oven", "toaster", "sink", "refrigerator", "book", "clock", "vase",
     "scissors", "teddy bear", "hair drier", "toothbrush",
 )
-COCO_TEXT_PROMPTS: list[str] = [f"a photo of a {c}" for c in COCO_CATEGORIES]
+
+# ImageNet-A labels hardcoded to avoid import path issues
+IMAGENET_A_LABELS: tuple[str, ...] = (
+    "Windsor tie",
+    "abacus",
+    "accordion",
+    "acorn squash",
+    "ambulance",
+    "anemone fish",
+    "ant",
+    "arabian camel",
+    "assault rifle",
+    "baboon",
+    "backpack",
+    "bald eagle",
+    "banana",
+    "barn",
+    "barrow",
+    "baseball player",
+    "basketball",
+    "beacon",
+    "beaker",
+    "bear",
+    "bee",
+    "bell pepper",
+    "bikini",
+    "bison",
+    "bow",
+    "bow tie",
+    "box turtle",
+    "breastplate",
+    "bucket",
+    "bullfrog",
+    "butternut squash",
+    "cabbage butterfly",
+    "candle",
+    "canoe",
+    "castle",
+    "cauliflower",
+    "cello",
+    "centipede",
+    "chain",
+    "chameleon",
+    "chest",
+    "chihuahua",
+    "chimpanzee",
+    "chocolate sauce",
+    "cockatoo",
+    "cockroach",
+    "cornet",
+    "crayfish",
+    "crocodile",
+    "dragonfly",
+    "duck",
+    "eel",
+    "electric guitar",
+    "fire truck",
+    "flamingo",
+    "flatworm",
+    "flute",
+    "fly",
+    "freight car",
+    "garbage truck",
+    "gazelle",
+    "german shepherd",
+    "gibbon",
+    "golden retriever",
+    "goldfinch",
+    "gondola",
+    "goose",
+    "gorilla",
+    "granny smith apple",
+    "grasshopper",
+    "guacamole",
+    "guinea pig",
+    "hand blower",
+    "hay bale",
+    "hermit crab",
+    "heron",
+    "honeycomb",
+    "horseshoe crab",
+    "hourglass",
+    "hummingbird",
+    "ibex",
+    "impala",
+    "indri",
+    "iron",
+    "jack-o-lantern",
+    "jay",
+    "jeep",
+    "jellyfish",
+    "junco",
+    "kimono",
+    "king snake",
+    "koala",
+    "ladybug",
+    "leafhopper",
+    "lemon",
+    "limousine",
+    "lion",
+    "lizard",
+    "lobster",
+    "lorikeet",
+    "lynx",
+    "macaque",
+    "manhole cover",
+    "mantis",
+    "maraca",
+    "marimba",
+    "mashed potato",
+    "mask",
+    "missile",
+    "monarch butterfly",
+    "mongoose",
+    "mosque",
+    "nail",
+    "newt",
+    "obelisk",
+    "oboe",
+    "ocean liner",
+    "orangutan",
+    "organ",
+    "ox",
+    "oystercatcher",
+    "parachute",
+    "parking meter",
+    "pedestal",
+    "pelican",
+    "persian cat",
+    "pick",
+    "pier",
+    "pig",
+    "pineapple",
+    "plunger",
+    "polaroid camera",
+    "pole",
+    "pomegranate",
+    "pot",
+    "pretzel",
+    "printer",
+    "projectile",
+    "puffer fish",
+    "pug",
+    "punching bag",
+    "ram",
+    "rapeseed",
+    "red fox",
+    "reel",
+    "refrigerator",
+    "rhinoceros beetle",
+    "ring-tailed lemur",
+    "robin",
+    "rocking chair",
+    "rottweiler",
+    "scorpion",
+    "sea anemone",
+    "sea cucumber",
+    "sea lion",
+    "sewing machine",
+    "shoe shop",
+    "shovel",
+    "silo",
+    "ski",
+    "ski mask",
+    "sleeping bag",
+    "snail",
+    "spatula",
+    "speedboat",
+    "stick insect",
+    "stingray",
+    "strawberry",
+    "streetcar",
+    "submarine",
+    "sulphur butterfly",
+    "sunglasses",
+    "swab",
+    "swing",
+    "tank",
+    "tarantula",
+    "teddy bear",
+    "thatched roof",
+    "tile roof",
+    "tobacco shop",
+    "totem pole",
+    "toucan",
+    "tractor",
+    "tricycle",
+    "typewriter",
+    "vacuum cleaner",
+    "vase",
+    "volcano",
+    "volleyball",
+    "vulture",
+    "waffle iron",
+    "weevil",
+    "whistle",
+    "wig",
+    "window screen",
+    "window shade",
+    "wok",
+    "wooden spoon",
+    "wreck",
+    "yellow lady slipper",
+    "zucchini",
+)
+
+# Use ImageNet-A labels for zero-shot classification
+CLASSIFICATION_CATEGORIES: tuple[str, ...] = IMAGENET_A_LABELS
+TEXT_PROMPTS: list[str] = [f"a photo of a {c}" for c in CLASSIFICATION_CATEGORIES]
 
 _cached_text_embeddings: Optional[np.ndarray] = None
 
@@ -57,7 +255,7 @@ CLIP_HIGH_ENTROPY_THRESHOLD: float = getattr(config, "CLIP_HIGH_ENTROPY_THRESHOL
 CLIP_LOW_MARGIN_THRESHOLD: float = getattr(config, "CLIP_LOW_MARGIN_THRESHOLD", 0.02)
 CLIP_ZERO_SHOT_FAIL_THRESHOLD: float = getattr(config, "CLIP_ZERO_SHOT_FAIL_THRESHOLD", 0.25)
 NEIGHBOURHOOD_PURITY_K: int = getattr(config, "NEIGHBOURHOOD_PURITY_K", 20)
-CLIP_TOP_K_CATEGORIES: int = getattr(config, "CLIP_TOP_K_CATEGORIES", 3)
+CLIP_TOP_K_CATEGORIES: int = getattr(config, "CLIP_TOP_K_CATEGORIES", 5)
 INSTABILITY_K: int = getattr(config, "INSTABILITY_K", 10)
 INSTABILITY_NUM_PERTURBATIONS: int = getattr(config, "INSTABILITY_NUM_PERTURBATIONS", 5)
 INSTABILITY_NOISE_STD: float = getattr(config, "INSTABILITY_NOISE_STD", 0.02)
@@ -68,15 +266,44 @@ def load_clip_model():
     return _load()
 
 
-def _encode_coco_text_prompts(clip_model) -> np.ndarray:
+def _encode_text_prompts(clip_model) -> np.ndarray:
     global _cached_text_embeddings
     if _cached_text_embeddings is not None:
         return _cached_text_embeddings
-    embs = clip_model.encode(COCO_TEXT_PROMPTS, convert_to_numpy=True)
+    embs = clip_model.encode(TEXT_PROMPTS, convert_to_numpy=True)
     embs = np.array(embs, dtype=np.float32)
     faiss.normalize_L2(embs)
     _cached_text_embeddings = embs
     return embs
+
+
+# Keep old name as alias for compatibility with pipeline_audit imports
+def _encode_coco_text_prompts(clip_model) -> np.ndarray:
+    return _encode_text_prompts(clip_model)
+
+
+def _is_failure_gt(
+    clip_top_categories: list[str],
+    ground_truth_label: str,
+    top_k: int = 5,
+) -> bool:
+    """Ground-truth failure: GT label not in CLIP top-k predictions."""
+    gt_lower = ground_truth_label.lower()
+    for pred in clip_top_categories[:top_k]:
+        if gt_lower in pred.lower() or pred.lower() in gt_lower:
+            return False
+    return True
+
+
+def _is_failure_heuristic(
+    clip_confidence: float,
+    clip_entropy: float,
+) -> bool:
+    """Fallback heuristic: low confidence OR high entropy."""
+    return (
+        clip_confidence < FAILURE_CONFIDENCE_THRESHOLD
+        or clip_entropy > CLIP_HIGH_ENTROPY_THRESHOLD
+    )
 
 
 def extract_clip_signals(
@@ -85,7 +312,14 @@ def extract_clip_signals(
     faiss_index,
     data_dict: dict,
     text_embeddings: Optional[np.ndarray] = None,
+    ground_truth_label: Optional[str] = None,
 ) -> dict:
+    """Extract CLIP signals for one image.
+
+    Args:
+        ground_truth_label: If provided (ImageNet-A), failure is defined as
+            GT label not in top-5. If None, falls back to confidence threshold.
+    """
     defaults = {
         "clip_confidence": 0.0,
         "clip_entropy": 0.0,
@@ -94,11 +328,13 @@ def extract_clip_signals(
         "zero_shot_fail": True,
         "clip_entropy_fail": True,
         "clip_margin_fail": True,
+        "is_gt_failure": True,
         "_img_embedding": None,
         "_clip_top_categories": [],
     }
     if text_embeddings is None:
-        text_embeddings = _encode_coco_text_prompts(clip_model)
+        text_embeddings = _encode_text_prompts(clip_model)
+
     try:
         image = Image.open(image_path).convert("RGB")
         img_emb = clip_model.encode(image, convert_to_numpy=True)
@@ -116,8 +352,15 @@ def extract_clip_signals(
         clip_entropy = float(shannon_entropy(probs, base=2))
 
         top_k_idx = np.argsort(probs)[-CLIP_TOP_K_CATEGORIES:][::-1]
-        clip_top_categories = [COCO_CATEGORIES[i] for i in top_k_idx]
+        clip_top_categories = [CLASSIFICATION_CATEGORIES[i] for i in top_k_idx]
 
+        # Ground-truth failure definition (ImageNet-A)
+        if ground_truth_label:
+            is_gt_failure = _is_failure_gt(clip_top_categories, ground_truth_label)
+        else:
+            is_gt_failure = _is_failure_heuristic(clip_confidence, clip_entropy)
+
+        # Neighbourhood purity via FAISS
         all_items = list(data_dict.values())
         distances, indices = faiss_index.search(img_emb, NEIGHBOURHOOD_PURITY_K)
         labels: list[str] = []
@@ -149,18 +392,17 @@ def extract_clip_signals(
             "zero_shot_fail": clip_confidence < CLIP_ZERO_SHOT_FAIL_THRESHOLD,
             "clip_entropy_fail": clip_entropy > CLIP_HIGH_ENTROPY_THRESHOLD,
             "clip_margin_fail": clip_margin < CLIP_LOW_MARGIN_THRESHOLD,
+            "is_gt_failure": is_gt_failure,
             "_img_embedding": img_emb,
             "_clip_top_categories": clip_top_categories,
         }
+
     except Exception as e:
         logger.warning("CLIP signal extraction failed for %s: %s", image_path, e)
         return defaults
 
 
-def extract_retrieval_instability(
-    img_embedding: np.ndarray,
-    faiss_index,
-) -> Optional[float]:
+def extract_retrieval_instability(img_embedding, faiss_index) -> Optional[float]:
     try:
         _, orig_indices = faiss_index.search(img_embedding, INSTABILITY_K)
         orig_set = set(orig_indices[0].tolist())
@@ -187,13 +429,20 @@ def run_signal_extraction(
     faiss_index,
     data_dict: dict,
     text_embeddings: Optional[np.ndarray] = None,
+    ground_truth_label: Optional[str] = None,
 ) -> SignalExtractionResult:
-    """Extract all CLIP signals for one image. Main pipeline entry point."""
+    """Extract all CLIP signals for one image. Main pipeline entry point.
+
+    Args:
+        ground_truth_label: ImageNet-A GT label. If provided, failure is
+            defined as GT not in top-5. Pass None for unlabelled images.
+    """
     if text_embeddings is None:
-        text_embeddings = _encode_coco_text_prompts(clip_model)
+        text_embeddings = _encode_text_prompts(clip_model)
 
     clip_out = extract_clip_signals(
-        image_path, clip_model, faiss_index, data_dict, text_embeddings,
+        image_path, clip_model, faiss_index, data_dict,
+        text_embeddings, ground_truth_label,
     )
 
     signals = ModelSignals(
@@ -206,10 +455,8 @@ def run_signal_extraction(
         clip_margin_fail=clip_out["clip_margin_fail"],
     )
 
-    is_failure = (
-        signals.clip_confidence < FAILURE_CONFIDENCE_THRESHOLD
-        or signals.clip_entropy > CLIP_HIGH_ENTROPY_THRESHOLD
-    )
+    # Prefer GT failure label; fall back to heuristic
+    is_failure = clip_out["is_gt_failure"]
 
     if is_failure and clip_out["_img_embedding"] is not None:
         signals.clip_retrieval_instability = extract_retrieval_instability(
