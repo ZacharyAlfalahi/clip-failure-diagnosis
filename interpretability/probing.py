@@ -1,0 +1,485 @@
+""" Layer-wise Linear Probing for CLIP Failure Localisation
+===========================================================
+Trains a lightweight logistic regression probe at each CLIP transformer
+layer to predict whether an image will be a failure case. The layer at
+which probe accuracy drops most sharply is the failure localisation point.
+
+Usage (standalone, for building the probe bank):
+    python -m interpretability.probing --build
+
+Usage (inference, called by pipeline):
+    from interpretability.probing import ProbingAnalyser
+    analyser = ProbingAnalyser.load()
+    result = analyser.analyse(image_path, model)
+
+Design notes:
+- CLIP ViT-B/32 (clip-ViT-B-32 via SentenceTransformer) has 12 transformer
+  layers. We register forward hooks on each layer's output to capture the
+  [CLS] token activation at each depth.
+- Probes are logistic regression trained on (activation, is_failure) pairs
+  accumulated over the dataset. Labels come from the existing CLIP confidence
+  threshold — no new annotation needed.
+- The failure layer is the earliest layer where probe accuracy exceeds
+  PROBE_CHANCE_THRESHOLD above random chance, indicating the representation
+  is already corrupted at that depth.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import pickle
+from dataclasses import dataclass, field
+from typing import Optional
+
+import faiss
+import numpy as np
+from PIL import Image
+
+import config
+
+logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Config (falls back to defaults if not set in config.py)
+# ---------------------------------------------------------------------------
+PROBE_LAYERS: list[int] = getattr(config, "PROBE_LAYERS", [0, 2, 4, 6, 8, 10, 11])
+PROBE_TEST_SIZE: float = getattr(config, "PROBE_TEST_SIZE", 0.2)
+PROBE_MIN_SAMPLES: int = getattr(config, "PROBE_MIN_SAMPLES", 20)
+PROBE_BANK_PATH: str = getattr(config, "PROBE_BANK_PATH", "probe_bank.pkl")
+FAILURE_CONFIDENCE_THRESHOLD: float = getattr(config, "FAILURE_CONFIDENCE_THRESHOLD", 0.50)
+
+
+# ---------------------------------------------------------------------------
+# Data classes
+# ---------------------------------------------------------------------------
+
+@dataclass
+class LayerProbeResult:
+    """Result of a single layer's probe evaluation."""
+    layer: int
+    accuracy: float
+    train_accuracy: float
+    n_train: int
+    n_test: int
+
+
+@dataclass
+class ProbingResult:
+    """Full probing output for one image."""
+    layer_accuracies: dict[int, float]          # layer → probe accuracy on held-out set
+    failure_layer: Optional[int]                 # earliest layer where failure is detectable
+    failure_layer_accuracy: Optional[float]      # probe accuracy at that layer
+    activations: dict[int, np.ndarray]           # layer → [CLS] activation vector
+    probe_results: list[LayerProbeResult] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return {
+            "layer_accuracies": self.layer_accuracies,
+            "failure_layer": self.failure_layer,
+            "failure_layer_accuracy": self.failure_layer_accuracy,
+            # activations are numpy arrays — omit from serialisable dict
+        }
+
+
+# ---------------------------------------------------------------------------
+# Activation extraction via forward hooks
+# ---------------------------------------------------------------------------
+
+def _extract_layer_activations(
+    image_path: str,
+    model,
+    layers: list[int],
+) -> dict[int, np.ndarray]:
+    """Extract [CLS] token activations from specified transformer layers.
+
+    Registers forward hooks on the ViT encoder layers, runs a single
+    forward pass, then removes all hooks. Returns a dict mapping
+    layer index → activation vector (float32, shape [hidden_dim]).
+
+    Args:
+        image_path: Path to input image.
+        model: SentenceTransformer wrapping CLIP ViT-B/32.
+        layers: List of layer indices to extract (0-indexed).
+
+    Returns:
+        Dict of {layer_idx: activation_array}.
+    """
+    activations: dict[int, np.ndarray] = {}
+    hooks = []
+
+    try:
+        # SentenceTransformer(clip-ViT-B-32)[0] is the CLIPModel wrapper.
+        # The ViT encoder lives at model[0].auto_model.vision_model.encoder.layers
+        encoder_layers = model[0].auto_model.vision_model.encoder.layers
+
+        def _make_hook(layer_idx: int):
+            def _hook(module, input, output):
+                # output is a tuple; first element is the hidden state [batch, seq, hidden]
+                hidden = output[0] if isinstance(output, tuple) else output
+                # [CLS] token is index 0
+                cls_vec = hidden[0, 0, :].detach().cpu().numpy().astype(np.float32)
+                activations[layer_idx] = cls_vec
+            return _hook
+
+        for layer_idx in layers:
+            if layer_idx < len(encoder_layers):
+                h = encoder_layers[layer_idx].register_forward_hook(_make_hook(layer_idx))
+                hooks.append(h)
+            else:
+                logger.warning("Layer %d does not exist in this model (max %d).", layer_idx, len(encoder_layers) - 1)
+
+        # Forward pass
+        image = Image.open(image_path).convert("RGB")
+        model.encode(image, convert_to_numpy=True)
+
+    except AttributeError as e:
+        logger.warning("Could not access ViT encoder layers: %s. Model architecture may differ.", e)
+    finally:
+        for h in hooks:
+            h.remove()
+
+    return activations
+
+
+# ---------------------------------------------------------------------------
+# Probe bank — trained probes per layer
+# ---------------------------------------------------------------------------
+
+class ProbeBank:
+    """Collection of trained logistic regression probes, one per layer.
+
+    Trained offline over a dataset and persisted to disk. At inference
+    time, loaded once and reused across all images.
+    """
+
+    def __init__(self):
+        self.probes: dict[int, object] = {}       # layer → fitted LogisticRegression
+        self.layer_results: dict[int, LayerProbeResult] = {}
+        self.is_trained: bool = False
+
+    def train(
+        self,
+        activation_matrix: dict[int, np.ndarray],
+        labels: np.ndarray,
+    ) -> dict[int, LayerProbeResult]:
+        """Train one logistic regression probe per layer.
+
+        Args:
+            activation_matrix: {layer: array of shape [n_samples, hidden_dim]}
+            labels: Binary array of shape [n_samples] — 1 = failure, 0 = success.
+
+        Returns:
+            Dict of {layer: LayerProbeResult} with train/test accuracies.
+        """
+        from sklearn.linear_model import LogisticRegression
+        from sklearn.model_selection import train_test_split
+        from sklearn.preprocessing import StandardScaler
+
+        results: dict[int, LayerProbeResult] = {}
+
+        for layer, X in activation_matrix.items():
+            n_samples = X.shape[0]
+            if n_samples < PROBE_MIN_SAMPLES:
+                logger.warning("Layer %d: only %d samples, skipping probe training.", layer, n_samples)
+                continue
+
+            # Stratify only if both classes are present
+            unique_classes = np.unique(labels)
+            stratify = labels if len(unique_classes) > 1 else None
+
+            X_train, X_test, y_train, y_test = train_test_split(
+                X, labels,
+                test_size=PROBE_TEST_SIZE,
+                random_state=42,
+                stratify=stratify,
+            )
+
+            scaler = StandardScaler()
+            X_train_s = scaler.fit_transform(X_train)
+            X_test_s = scaler.transform(X_test)
+
+            clf = LogisticRegression(max_iter=1000, random_state=42, C=1.0)
+            clf.fit(X_train_s, y_train)
+
+            train_acc = float(clf.score(X_train_s, y_train))
+            test_acc = float(clf.score(X_test_s, y_test))
+
+            # Store probe + scaler together
+            self.probes[layer] = (clf, scaler)
+
+            result = LayerProbeResult(
+                layer=layer,
+                accuracy=test_acc,
+                train_accuracy=train_acc,
+                n_train=len(y_train),
+                n_test=len(y_test),
+            )
+            results[layer] = result
+            self.layer_results[layer] = result
+
+            logger.info(
+                "Layer %2d probe — test_acc=%.3f  train_acc=%.3f  (n=%d)",
+                layer, test_acc, train_acc, n_samples,
+            )
+
+        self.is_trained = bool(self.probes)
+        return results
+
+    def predict_layer(self, layer: int, activation: np.ndarray) -> Optional[float]:
+        """Return failure probability for one activation vector at a given layer.
+
+        Returns None if no probe exists for that layer.
+        """
+        if layer not in self.probes:
+            return None
+        clf, scaler = self.probes[layer]
+        x = scaler.transform(activation.reshape(1, -1))
+        prob = clf.predict_proba(x)[0]
+        # Index 1 = failure class
+        return float(prob[1]) if len(prob) > 1 else float(prob[0])
+
+    def save(self, path: str = PROBE_BANK_PATH) -> None:
+        with open(path, "wb") as f:
+            pickle.dump({
+                "probes": self.probes,
+                "layer_results": self.layer_results,
+                "is_trained": self.is_trained,
+            }, f)
+        logger.info("ProbeBank saved to '%s' (%d probes).", path, len(self.probes))
+
+    @classmethod
+    def load(cls, path: str = PROBE_BANK_PATH) -> "ProbeBank":
+        bank = cls()
+        if not os.path.exists(path):
+            logger.info("No probe bank found at '%s'. Will need training first.", path)
+            return bank
+        with open(path, "rb") as f:
+            data = pickle.load(f)
+        bank.probes = data["probes"]
+        bank.layer_results = data["layer_results"]
+        bank.is_trained = data["is_trained"]
+        logger.info("ProbeBank loaded from '%s' (%d probes).", path, len(bank.probes))
+        return bank
+
+
+# ---------------------------------------------------------------------------
+# Dataset builder — accumulates activations + labels over a batch
+# ---------------------------------------------------------------------------
+
+class ActivationDatasetBuilder:
+    """Accumulates per-layer activations and failure labels over a dataset.
+
+    Call .add() for each image, then .build() to get arrays ready for
+    ProbeBank.train().
+    """
+
+    def __init__(self, layers: list[int] = PROBE_LAYERS):
+        self.layers = layers
+        self._activations: dict[int, list[np.ndarray]] = {l: [] for l in layers}
+        self._labels: list[int] = []
+
+    def add(
+        self,
+        image_path: str,
+        model,
+        is_failure: bool,
+    ) -> bool:
+        """Extract and store activations for one image.
+
+        Returns True on success, False if extraction failed.
+        """
+        acts = _extract_layer_activations(image_path, model, self.layers)
+        if not acts:
+            return False
+        for layer, vec in acts.items():
+            self._activations[layer].append(vec)
+        self._labels.append(int(is_failure))
+        return True
+
+    def build(self) -> tuple[dict[int, np.ndarray], np.ndarray]:
+        """Return (activation_matrix, labels) ready for ProbeBank.train()."""
+        matrix = {
+            layer: np.stack(vecs, axis=0)
+            for layer, vecs in self._activations.items()
+            if vecs
+        }
+        labels = np.array(self._labels, dtype=int)
+        return matrix, labels
+
+    @property
+    def n_samples(self) -> int:
+        return len(self._labels)
+
+
+# ---------------------------------------------------------------------------
+# Main analyser — combines extraction + probe inference
+# ---------------------------------------------------------------------------
+
+class ProbingAnalyser:
+    """End-to-end probing: extract activations, run probes, localise failure.
+
+    Typical usage:
+        analyser = ProbingAnalyser(probe_bank)
+        result = analyser.analyse(image_path, clip_model)
+    """
+
+    # Accuracy above this at a given layer is considered meaningful
+    DETECTION_THRESHOLD: float = 0.60
+
+    def __init__(self, probe_bank: Optional[ProbeBank] = None):
+        self.probe_bank = probe_bank or ProbeBank.load()
+
+    @classmethod
+    def load(cls, path: str = PROBE_BANK_PATH) -> "ProbingAnalyser":
+        return cls(ProbeBank.load(path))
+
+    def analyse(
+        self,
+        image_path: str,
+        model,
+        layers: list[int] = PROBE_LAYERS,
+    ) -> ProbingResult:
+        """Run probing analysis for a single image.
+
+        If the probe bank is not yet trained, returns a ProbingResult with
+        empty layer_accuracies and failure_layer=None. This is a graceful
+        degradation — the rest of the pipeline continues normally.
+
+        Args:
+            image_path: Path to image file.
+            model: Loaded SentenceTransformer (CLIP).
+            layers: Which layers to probe.
+
+        Returns:
+            ProbingResult with layer accuracies and failure localisation.
+        """
+        activations = _extract_layer_activations(image_path, model, layers)
+
+        if not self.probe_bank.is_trained or not activations:
+            return ProbingResult(
+                layer_accuracies={},
+                failure_layer=None,
+                failure_layer_accuracy=None,
+                activations=activations,
+            )
+
+        # Get failure probability per layer for this image
+        layer_failure_probs: dict[int, float] = {}
+        for layer, vec in activations.items():
+            prob = self.probe_bank.predict_layer(layer, vec)
+            if prob is not None:
+                layer_failure_probs[layer] = prob
+
+        # Layer accuracies from the trained probe bank (dataset-level, not per-image)
+        layer_accuracies = {
+            layer: result.accuracy
+            for layer, result in self.probe_bank.layer_results.items()
+        }
+
+        # Failure layer: earliest layer where this image has high failure probability
+        failure_layer = None
+        failure_layer_accuracy = None
+        for layer in sorted(layer_failure_probs.keys()):
+            if layer_failure_probs[layer] >= self.DETECTION_THRESHOLD:
+                failure_layer = layer
+                failure_layer_accuracy = layer_accuracies.get(layer)
+                break
+
+        return ProbingResult(
+            layer_accuracies=layer_accuracies,
+            failure_layer=failure_layer,
+            failure_layer_accuracy=failure_layer_accuracy,
+            activations=activations,
+            probe_results=list(self.probe_bank.layer_results.values()),
+        )
+
+
+# ---------------------------------------------------------------------------
+# CLI entry point — build probe bank from existing pipeline output
+# ---------------------------------------------------------------------------
+
+def build_probe_bank_from_batch(
+    batch_results_path: str,
+    model,
+    layers: list[int] = PROBE_LAYERS,
+    output_path: str = PROBE_BANK_PATH,
+) -> ProbeBank:
+    """Build and save a ProbeBank from batch_results.json.
+
+    Reads the existing pipeline output to get failure labels
+    (is_failure_candidate), extracts activations from CLIP for each image,
+    trains probes, and saves the bank.
+
+    Args:
+        batch_results_path: Path to batch_results.json from the pipeline.
+        model: Loaded SentenceTransformer (CLIP).
+        layers: Which ViT layers to probe.
+        output_path: Where to save the trained probe bank.
+
+    Returns:
+        Trained ProbeBank.
+    """
+    import json
+
+    print(f"[Probing] Building probe bank from '{batch_results_path}'...")
+
+    with open(batch_results_path) as f:
+        data = json.load(f)
+
+    records = data.get("results", [])
+    builder = ActivationDatasetBuilder(layers=layers)
+
+    n_failures = 0
+    n_successes = 0
+    n_failed = 0
+
+    for rec in records:
+        image_path = rec.get("image_path", "")
+        is_failure = bool(rec.get("is_failure_candidate", False))
+
+        if not os.path.exists(image_path):
+            n_failed += 1
+            continue
+
+        ok = builder.add(image_path, model, is_failure)
+        if ok:
+            if is_failure:
+                n_failures += 1
+            else:
+                n_successes += 1
+        else:
+            n_failed += 1
+
+    print(
+        f"[Probing] Dataset: {n_failures} failures, {n_successes} successes, "
+        f"{n_failed} skipped. Total: {builder.n_samples}."
+    )
+
+    if builder.n_samples < PROBE_MIN_SAMPLES:
+        print(f"[Probing] Insufficient samples ({builder.n_samples} < {PROBE_MIN_SAMPLES}). "
+              "Run the pipeline on more images first.")
+        return ProbeBank()
+
+    activation_matrix, labels = builder.build()
+
+    bank = ProbeBank()
+    bank.train(activation_matrix, labels)
+    bank.save(output_path)
+
+    print(f"[Probing] Probe bank saved to '{output_path}'.")
+    return bank
+
+
+if __name__ == "__main__":
+    import argparse
+    from indexing.faiss_clip_indexer import load_clip_model
+
+    parser = argparse.ArgumentParser(description="Build CLIP layer probes from pipeline output.")
+    parser.add_argument("--batch", default="batch_results.json", help="Path to batch_results.json")
+    parser.add_argument("--output", default=PROBE_BANK_PATH, help="Output probe bank path")
+    args = parser.parse_args()
+
+    print("[Probing] Loading CLIP model...")
+    clip_model = load_clip_model()
+    build_probe_bank_from_batch(args.batch, clip_model, output_path=args.output)
