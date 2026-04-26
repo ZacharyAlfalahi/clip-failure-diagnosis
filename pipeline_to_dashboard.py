@@ -1,40 +1,21 @@
 """
-Convert pipeline batch_results.json to dashboard Event schema (events.json).
+Convert pipeline batch_results.json to dashboard Event schema.
 
-Uses dashboard.agent.run_agent_pipeline() for all decision logic and
-confidence computation. No hardcoded confidence values.
+Updated for ImageNet-A + interpretability pipeline (v2.0).
+All field values match dashboard/data/schemas.py validation constraints exactly.
 """
 
-import argparse
 import json
+import os
 import pickle
-import re
 from pathlib import Path
 
-from dashboard.agent import run_agent_pipeline, run_failure_agent_pipeline
-from dashboard.config import CONTROLLED_VOCABULARY
 
+def _image_url(image_path: str) -> str:
+    """Convert absolute filesystem path to Streamlit static-served URL."""
+    filename = os.path.basename(image_path)
+    return f"/app/static/{filename}"
 
-def _sanitise_tags(tags: list[str] | None, origin: str, event_id: str) -> list[str]:
-    """ Drop tags outside the controlled vocabulary and log once per event.
-
-    We accept stored batch_results.json that predates the current taxonomy and
-    surface the drift so the practitioner sees the LLM misbehaved. New pipeline
-    runs use an additional retry at the LLM layer (see tagging/rag_tagger.py).
-    """
-    if not tags:
-        return []
-    valid, invalid = [], []
-    for t in tags:
-        (valid if t in CONTROLLED_VOCABULARY else invalid).append(t)
-    if invalid:
-        print(f"  [WARN] {event_id} {origin} dropped out-of-vocabulary tags: {invalid}")
-    return valid
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 def load_metadata(metadata_path: str) -> dict:
     p = Path(metadata_path)
@@ -44,310 +25,272 @@ def load_metadata(metadata_path: str) -> dict:
     return {}
 
 
-def extract_coco_id(image_path: str) -> int:
-    """ Extract COCO image ID from filename (e.g. 000000000139.jpg -> 139)."""
-    match = re.search(r"(\d{12})\.jpg", image_path)
-    if match:
-        return int(match.group(1))
-    match = re.search(r"(\d+)\.(?:jpg|jpeg|png)", image_path)
-    if match:
-        return int(match.group(1))
-    return 0
-
-
-def _safe_float(v, default: float = 0.0) -> float:
-    """ Return v as float, falling back to default if None or invalid."""
-    try:
-        return float(v) if v is not None else default
-    except (TypeError, ValueError):
-        return default
-
-
-def _clean_features(f: dict) -> dict:
-    """ Ensure all float fields are valid floats, not None."""
-    return {
-        "object_count":      int(f.get("object_count") or 0),
-        "avg_object_area":   _safe_float(f.get("avg_object_area")),
-        "scene_density":     _safe_float(f.get("scene_density")),
-        "unique_categories": f.get("unique_categories") or [],
-    }
-
-
 def _build_metadata_index(metadata: dict) -> dict[str, dict]:
-    """ Pre-index metadata by basename for O(1) lookups."""
-    import os
     index: dict[str, dict] = {}
-    for _key, data in metadata.items():
+    for data in metadata.values():
         path = data.get("image_path", "")
         if path:
             index[os.path.basename(path)] = data
     return index
 
 
-def _lookup_metadata(image_path: str, meta_index: dict[str, dict]) -> dict | None:
-    """ Look up metadata entry by image path basename."""
-    import os
+def _lookup_metadata(image_path: str, meta_index: dict) -> dict | None:
     return meta_index.get(os.path.basename(image_path))
 
 
+def _safe_float(v, default: float = 0.0) -> float:
+    try:
+        return float(v) if v is not None else default
+    except (TypeError, ValueError):
+        return default
+
+
+# Valid values per schemas.py
+VALID_ANNOTATION_STATES = {
+    "pending", "auto_accepted", "human_review", "edge_case",
+    "reviewed", "discarded", "auto_failure_tagged",
+    "novel_failure", "failure_confirmed",
+}
+
+VALID_DECISIONS = {
+    "auto_accept", "send_to_review", "discard",
+    "auto_failure_tag", "novel_failure_review",
+}
+
+VALID_RETRIEVAL_ROUTES = {"history", "llm", "low_similarity"}
+VALID_TAG_TRUST_STATUSES = {"auto_accept", "human_review", "tag_conflict"}
+
+# Import controlled vocabulary
+try:
+    from dashboard.config import CONTROLLED_VOCABULARY
+except ImportError:
+    CONTROLLED_VOCABULARY = [
+        "ZERO_SHOT_CONFUSION", "FINE_GRAINED_CONFUSION", "SCALE_MISMATCH",
+        "LOW_TEXTURE_REGION", "LIGHTING_EXTREME", "OOD_FAILURE", "BOUNDARY_FAILURE",
+    ]
+
+
+def _sanitise_tags(tags: list) -> list:
+    """Keep only tags in the controlled vocabulary."""
+    return [t for t in (tags or []) if t in CONTROLLED_VOCABULARY]
+
+
 def build_features(image_path: str, meta_index: dict) -> dict:
-    """ Build features dict from metadata, falling back to zeros."""
+    """Build Features-compatible dict (only the 4 fields the schema accepts)."""
     data = _lookup_metadata(image_path, meta_index)
+    unique_cats = []
     if data:
         detections = data.get("detections", [])
-        labels = [d.get("label", "") for d in detections]
-        unique_cats = list(set(labels))
-        object_count = len(detections)
-
-        areas = []
-        for d in detections:
-            bbox = d.get("bounding_box", [0, 0, 0, 0])
-            if len(bbox) == 4:
-                areas.append(bbox[2] * bbox[3])
-        avg_area = sum(areas) / max(len(areas), 1) if areas else 0.05
-
-        return {
-            "object_count":      object_count,
-            "avg_object_area":   round(avg_area, 4),
-            "scene_density":     round(object_count * avg_area, 4),
-            "unique_categories": unique_cats,
-        }
-
+        unique_cats = list({d.get("label", "") for d in detections if d.get("label")})
     return {
-        "object_count":      0,
-        "avg_object_area":   0.0,
-        "scene_density":     0.0,
-        "unique_categories": [],
+        "object_count": len(unique_cats),
+        "avg_object_area": 0.0,
+        "scene_density": 0.0,
+        "unique_categories": unique_cats,
     }
 
 
-def build_quality_metrics(image_path: str, features: dict, meta_index: dict) -> dict:
-    """ Extract real image quality metrics from metadata."""
-    width, height = 0, 0
-
+def build_quality_metrics(image_path: str, meta_index: dict) -> dict:
     data = _lookup_metadata(image_path, meta_index)
+    width, height = 0, 0
     if data:
         img_meta = data.get("metadata", {})
         width = img_meta.get("width", 0) or 0
         height = img_meta.get("height", 0) or 0
+    return {"image_width": width, "image_height": height, "detection_coverage": 0.0}
 
-    # detection_coverage: total bbox area relative to image area
-    oc = features.get("object_count", 0)
-    avg_area = features.get("avg_object_area", 0.0)
-    detection_coverage = round(min(oc * avg_area, 1.0), 4)
+
+def _derive_decision(result: dict) -> dict:
+    """Build AgentDecision-compatible dict matching schemas.py exactly."""
+    is_failure = bool(result.get("is_failure_candidate", False))
+    signals = result.get("model_signals", {}) or {}
+    interp = result.get("interpretability") or {}
+    clip_conf = _safe_float(signals.get("clip_confidence"), 0.5)
+    confidence = round(1.0 - clip_conf, 4)
+    geometry_type = interp.get("geometry_failure_type", "UNKNOWN")
+    failure_layer = interp.get("failure_layer")
+    remediation_summary = interp.get("remediation_summary", "")
+
+    if not is_failure:
+        decision = "auto_accept"
+        annotation_state = "auto_accepted"
+        reasoning = f"CLIP correctly classified this image (confidence={clip_conf:.2f})."
+    else:
+        decision = "send_to_review"
+        annotation_state = "human_review"
+        layer_str = f" at layer {failure_layer}" if failure_layer is not None else ""
+        reasoning = (
+            f"CLIP misclassified this image. "
+            f"Failure type: {geometry_type}{layer_str}. "
+            f"{remediation_summary}"
+        )
+
+    # All nested objects must match their respective schemas exactly
+    quality_check = {"passed": True, "reason": "", "metrics": {
+        "image_width": 0, "image_height": 0, "detection_coverage": 0.0,
+    }}
+
+    route = result.get("route", "low_similarity")
+    if route not in VALID_RETRIEVAL_ROUTES:
+        route = "low_similarity"
+
+    retrieval_route = {
+        "status": "pass",
+        "cluster_id": None,
+        "max_similarity": 0.0,
+        "avg_similarity": 0.0,
+        "num_above_threshold": 0,
+        "route": route,
+        "history_cos_sim": None,
+    }
+
+    tag_trust = {
+        "status": "human_review" if is_failure else "auto_accept",
+        "tag_agreement": 0.0,
+        "confidence": confidence,
+        "reasoning": reasoning,
+    }
 
     return {
-        "image_width": width,
-        "image_height": height,
-        "detection_coverage": detection_coverage,
+        "annotation_state": annotation_state,
+        "agent_decision": {
+            "decision": decision,
+            "confidence": confidence,
+            "reasoning": reasoning,
+            "llm_confidence": confidence,
+            "quality_score": round(clip_conf, 4),
+            "evidence_strength": confidence,  # float, not string
+            "quality_check": quality_check,
+            "retrieval_route": retrieval_route,
+            "tag_trust": tag_trust,
+        },
     }
 
 
-# ---------------------------------------------------------------------------
-# Main converter
-# ---------------------------------------------------------------------------
+def _build_tag_proposal(result: dict) -> dict:
+    """Build TagProposal-compatible dict."""
+    diagnosis = result.get("failure_diagnosis") or {}
+    tags = _sanitise_tags(diagnosis.get("tags", []))
+    interp = result.get("interpretability") or {}
+    remediation_steps = interp.get("remediation_steps", [])
+
+    if remediation_steps:
+        step_strs = [
+            f"{s.get('priority', i+1)}. {s.get('description', '')}"
+            for i, s in enumerate(remediation_steps[:3])
+        ]
+        evidence_summary = "Recommended actions: " + " | ".join(step_strs)
+    else:
+        evidence_summary = diagnosis.get("summary", "No remediation available.")
+
+    return {
+        "proposed_tags": tags,
+        "evidence_event_ids": [],
+        "evidence_summary": evidence_summary[:500],  # cap length
+        "confidence": 0.9 if tags else 0.5,
+    }
+
+
+def _build_failure_diagnosis(result: dict) -> dict | None:
+    """Build FailureDiagnosis-compatible dict."""
+    diagnosis = result.get("failure_diagnosis")
+    if not diagnosis:
+        return None
+    tags = _sanitise_tags(diagnosis.get("tags", []))
+    return {
+        "failure_tags": tags,
+        "evidence_ids": diagnosis.get("evidence_ids", []),
+        "contrastive_ids": diagnosis.get("contrastive_ids", []),
+        "causal_summary": diagnosis.get("summary", ""),
+        "severity": min(float(diagnosis.get("severity", 0.0)), 1.0),
+        "schema_version": "2.0",
+        "route": result.get("route", "interpretability"),
+    }
+
 
 def convert(batch: dict, metadata: dict) -> list[dict]:
+    """Convert batch_results.json to dashboard event dicts."""
     results = batch.get("results", [])
+    meta_index = _build_metadata_index(metadata)
     events = []
 
-    # Pre-index metadata for O(1) lookups
-    meta_index = _build_metadata_index(metadata)
-
-    # Build event_id → coco_image_id map from metadata order
-    # (pipeline assigns evt_NNNN based on position in data_dict.values())
-    eid_to_coco = {}
-    for i, data in enumerate(metadata.values()):
-        eid_to_coco[f"evt_{i:04d}"] = data.get("coco_image_id")
-
-    # Pre-build a map of event_id → proposed_tags for neighbour tag lookups
-    tag_map = {}
     for r in results:
-        eid = r.get("event_id", "")
-        tp = r.get("tag_proposal")
-        if tp and tp.get("proposed_tags"):
-            tag_map[eid] = tp["proposed_tags"]
-
-    for r in results:
-        # Skip hard errors
-        if "error" in r and "route" not in r:
+        if r.get("route") == "error" and "model_signals" not in r:
             continue
 
         image_path = r.get("image_path", "")
-        provenance = r.get("provenance", {})
-        neighbours_raw = r.get("retrieved_neighbours", [])
-        tag_proposal_raw = r.get("tag_proposal")
-
-        coco_id = r.get("coco_image_id") or extract_coco_id(image_path)
-        if coco_id and coco_id > 0:
-            display_path = f"http://images.cocodataset.org/train2017/{coco_id:012d}.jpg"
-        else:
-            display_path = image_path
-
-        # Clean features
-        raw_features = r.get("features") or build_features(image_path, meta_index)
-        features = _clean_features(raw_features)
-
-        # Build quality metrics from real metadata
-        quality_metrics = build_quality_metrics(image_path, features, meta_index)
-
-        # Clean neighbour features and clamp similarity to [0, 1]
-        neighbours = []
-        for n in neighbours_raw:
-            n_eid = n.get("event_id", "")
-            n_coco = n.get("coco_image_id") or eid_to_coco.get(n_eid)
-            neighbours.append({
-                **n,
-                "similarity_score": min(float(n.get("similarity_score", 0)), 1.0),
-                "features": _clean_features(n.get("features") or {}),
-                "coco_image_id": n_coco,
-            })
-
-        # Proposed tags (normalised to the controlled vocabulary)
         event_id = r.get("event_id", "")
-        proposed = _sanitise_tags(
-            (tag_proposal_raw or {}).get("proposed_tags", []),
-            origin="tag_proposal",
-            event_id=event_id,
-        )
 
-        # Build neighbour tag data for tag agreement computation
-        neighbour_tag_data = []
-        for n in neighbours:
-            n_eid = n.get("event_id", "")
-            n_tags = tag_map.get(n_eid, [])
-            if n_tags:
-                neighbour_tag_data.append({"proposed_tags": n_tags})
+        features = build_features(image_path, meta_index)
+        quality_metrics = build_quality_metrics(image_path, meta_index)
+        decision_block = _derive_decision(r)
+        tag_proposal = _build_tag_proposal(r)
+        failure_diagnosis = _build_failure_diagnosis(r)
 
-        # Pull history inheritance signal directly from the pipeline provenance
-        history_cos_sim = provenance.get("history_cos_sim")
-        history_hit = history_cos_sim is not None
-
-        # Run the agent pipeline — all decision logic lives here
-        result = run_agent_pipeline(
-            features=features,
-            quality_metrics=quality_metrics,
-            neighbours=neighbours,
-            proposed_tags=proposed,
-            neighbour_tag_data=neighbour_tag_data,
-            history_hit=history_hit,
-            history_cos_sim=float(history_cos_sim) if history_cos_sim is not None else None,
-        )
-
-        # Run the failure agent only for genuine failure candidates. Model
-        # signals are attached to every image by the audit pipeline, so gating
-        # on their presence alone would clobber the tagging agent's decision
-        # on non-candidates and force every event into the novel-failure route.
-        failure_signals = r.get("model_signals")
-        failure_diagnosis_raw = r.get("failure_diagnosis")
-        is_failure_candidate = bool(r.get("is_failure_candidate"))
-        if failure_signals and is_failure_candidate:
-            failure_disagree = r.get("cross_model_disagreement", {})
-            failure_neighbours_raw = r.get("failure_neighbours", [])
-            contrastive_raw = r.get("contrastive_neighbours", [])
-            failure_result = run_failure_agent_pipeline(
-                signals=failure_signals,
-                disagreement=failure_disagree,
-                failure_neighbours=failure_neighbours_raw,
-                contrastive_neighbours=contrastive_raw,
-                diagnosis_result=failure_diagnosis_raw,
-            )
-            # Override decision and state from failure pipeline
-            result["decision"] = failure_result["decision"]
-            result["confidence"] = failure_result["confidence"]
-            result["reasoning"] = failure_result["reasoning"]
-            result["annotation_state"] = failure_result["annotation_state"]
-
-        # tag_proposal is required by the schema
-        if tag_proposal_raw is not None:
-            tag_proposal = {
-                **tag_proposal_raw,
-                "confidence": result["llm_confidence"],
-            }
-        else:
-            tag_proposal = {
-                "proposed_tags":      [],
-                "evidence_event_ids": [],
-                "evidence_summary":   "No similar neighbours found — manual annotation required.",
-                "confidence":         result["llm_confidence"],
-            }
-
-        # Provenance — strip pipeline-internal fields
-        clean_provenance = {
-            "created_at":    provenance.get("created_at"),
-            "reviewed_by":   provenance.get("reviewed_by"),
-            "reviewed_at":   provenance.get("reviewed_at"),
-            "action":        provenance.get("action"),
-            "original_tags": provenance.get("original_tags"),
-            "notes":         provenance.get("notes"),
-        }
-
-        # Auto-accepted events get their tags confirmed
-        tags = _sanitise_tags(r.get("tags") or [], origin="tags", event_id=event_id)
-        ann_state = result["annotation_state"]
-        if ann_state == "auto_accepted" and not tags:
-            tags = proposed
-
-        # Sanitise failure diagnosis tags
-        failure_diagnosis_clean = None
-        if failure_diagnosis_raw:
-            fd_tags = _sanitise_tags(
-                failure_diagnosis_raw.get("failure_tags", []),
-                origin="failure_diagnosis",
-                event_id=event_id,
-            )
-            failure_diagnosis_clean = {**failure_diagnosis_raw, "failure_tags": fd_tags}
+        # model_signals — only include fields the schema knows about
+        raw_signals = r.get("model_signals") or {}
+        model_signals = {
+            "clip_confidence": _safe_float(raw_signals.get("clip_confidence")),
+            "clip_entropy": _safe_float(raw_signals.get("clip_entropy")),
+            "clip_neighbourhood_purity": _safe_float(raw_signals.get("clip_neighbourhood_purity")),
+            "clip_margin": _safe_float(raw_signals.get("clip_margin")),
+            "zero_shot_fail": bool(raw_signals.get("zero_shot_fail", False)),
+            "clip_entropy_fail": bool(raw_signals.get("clip_entropy_fail", False)),
+            "clip_margin_fail": bool(raw_signals.get("clip_margin_fail", False)),
+            "sam_iou_score": 0.0,
+            "sam_stability_score": 0.0,
+            "sam_boundary_ambiguity": 0.0,
+            "no_mask_fail": False,
+            "low_detection_confidence": False,
+            "spatial_semantic_consistency": _safe_float(raw_signals.get("spatial_semantic_consistency")),
+            "spatial_semantic_inconsistent": bool(raw_signals.get("spatial_semantic_inconsistent", False)),
+            "coverage_detection_consistency": 0.0,
+            "coverage_detection_inconsistent": False,
+            "structure_embedding_inconsistent": False,
+            "scene_consistency_score": _safe_float(raw_signals.get("scene_consistency_score")),
+            "clip_retrieval_instability": raw_signals.get("clip_retrieval_instability"),
+        } if raw_signals else None
 
         event = {
-            "event_id":      r.get("event_id", ""),
-            "image_path":    display_path,
-            "coco_image_id": coco_id or 0,
-            "features":      features,
-            "annotation_state": ann_state,
-            "tags":          tags,
-            "tag_proposal":  tag_proposal,
-            "retrieved_neighbours": neighbours,
-            "provenance":    clean_provenance,
-            "agent_decision": {
-                "decision": result["decision"],
-                "confidence": result["confidence"],
-                "reasoning": result["reasoning"],
-                "llm_confidence": result["llm_confidence"],
-                "quality_score": result["quality_score"],
-                "evidence_strength": result["evidence_strength"],
-                "quality_check": result["quality_check"],
-                "retrieval_route": result["retrieval_route"],
-                "tag_trust": result["tag_trust"],
+            "event_id": event_id,
+            "image_path": _image_url(image_path),
+            "coco_image_id": 0,
+            "features": features,
+            "annotation_state": decision_block["annotation_state"],
+            "tags": tag_proposal["proposed_tags"],
+            "tag_proposal": tag_proposal,
+            "retrieved_neighbours": [],
+            "provenance": {
+                "created_at": r.get("timestamp", ""),
+                "reviewed_by": None,
+                "reviewed_at": None,
+                "action": None,
+                "original_tags": [],
+                "notes": None,
             },
-            # Failure auditing fields (optional)
-            "model_signals": r.get("model_signals"),
+            "agent_decision": decision_block["agent_decision"],
+            "model_signals": model_signals,
             "cross_model_disagreement": r.get("cross_model_disagreement"),
-            "failure_diagnosis": failure_diagnosis_clean,
+            "failure_diagnosis": failure_diagnosis,
+            # Extra fields for dashboard display (not in schema, stored separately)
+            "_interpretability": r.get("interpretability"),
+            "_ground_truth_label": (metadata.get(event_id) or {}).get("ground_truth_label", ""),
+            "_is_failure": bool(r.get("is_failure_candidate", False)),
         }
         events.append(event)
 
+    n_failures = sum(1 for e in events if e.get("_is_failure"))
+    print(f"[Converter] {len(events)} events — {n_failures} failures, {len(events)-n_failures} successes.")
     return events
 
 
-# ---------------------------------------------------------------------------
-# Entry point
-# ---------------------------------------------------------------------------
+if __name__ == "__main__":
+    import argparse
 
-def main():
-    parser = argparse.ArgumentParser(
-        description="Convert pipeline batch_results.json to dashboard events.json."
-    )
-    parser.add_argument("input", help="Path to batch_results.json")
-    parser.add_argument(
-        "-o", "--output",
-        default="events.json",
-        help="Output path for events.json",
-    )
-    parser.add_argument(
-        "--metadata",
-        default="image_metadata.pkl",
-        help="Path to image_metadata.pkl (optional, enriches features)",
-    )
+    parser = argparse.ArgumentParser()
+    parser.add_argument("input", nargs="?", default="batch_results.json")
+    parser.add_argument("-o", "--output", default="events.json")
+    parser.add_argument("--metadata", default="image_metadata.pkl")
     args = parser.parse_args()
 
     with open(args.input) as f:
@@ -359,12 +302,4 @@ def main():
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     with open(args.output, "w") as f:
         json.dump(events, f, indent=2)
-
-    total = len(batch.get("results", []))
-    errors = sum(1 for r in batch.get("results", []) if "error" in r and "route" not in r)
-    print(f"Converted {len(events)} events ({total - errors} ok, {errors} errors skipped)")
-    print(f"Output: {args.output}")
-
-
-if __name__ == "__main__":
-    main()
+    print(f"[Converter] Written to '{args.output}'.")

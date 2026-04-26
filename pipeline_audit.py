@@ -103,7 +103,7 @@ def run_audit_batch(image_paths: list, clip_model, faiss_index, data_dict: dict)
     text_embeddings = _encode_coco_text_prompts(clip_model)
     probe_analyser = ProbingAnalyser.load()
     remediation_engine = RemediationEngine()
-    tag_history_index, tag_history_meta = load_history()
+    # tag_history_index, tag_history_meta = load_history()
 
     results = []
     n_failures = n_success = n_errors = 0
@@ -114,9 +114,18 @@ def run_audit_batch(image_paths: list, clip_model, faiss_index, data_dict: dict)
         img_data = data_dict.get(image_path_str) or _find_img_data(image_path_str, data_dict)
 
         try:
+            # Pass GT label if available (ImageNet-A) for proper failure definition
+            gt_label = img_data.get('ground_truth_label') if img_data else None
             signal_result = run_signal_extraction(
-                image_path_str, clip_model, faiss_index, data_dict, text_embeddings,
+                image_path_str, clip_model, faiss_index, data_dict,
+                text_embeddings, ground_truth_label=gt_label,
             )
+
+            if i < 5:
+                print(f"GT: {gt_label}")
+                print(f"CLIP top-5: {signal_result.clip_top_categories}")
+                print(f"Failure: {signal_result.is_failure_candidate}")
+                print()
 
             if not signal_result.is_failure_candidate:
                 n_success += 1
@@ -126,19 +135,19 @@ def run_audit_batch(image_paths: list, clip_model, faiss_index, data_dict: dict)
 
             n_failures += 1
 
-            # RAG: check tag history for similar past failures
-            emb = embed_image(image_path_str, clip_model)
-            history_match = lookup_history(emb, tag_history_index, tag_history_meta,
-                                           query_image_path=image_path_str)
-            if history_match:
-                tagging_result = TaggingResult(
-                    tags=history_match["tags"], evidence_ids=history_match.get("evidence_ids", []),
-                    summary=history_match.get("summary", "Inherited from history."),
-                    severity=_severity_from_signals(signal_result.signals),
-                )
-                results.append(_build_record(event_id, image_path_str, img_data,
-                                             signal_result, None, tagging_result, "history"))
-                continue
+            # # RAG: check tag history for similar past failures
+            # emb = embed_image(image_path_str, clip_model)
+            # history_match = lookup_history(emb, tag_history_index, tag_history_meta,
+            #                                query_image_path=image_path_str)
+            # if history_match:
+            #     tagging_result = TaggingResult(
+            #         tags=history_match["tags"], evidence_ids=history_match.get("evidence_ids", []),
+            #         summary=history_match.get("summary", "Inherited from history."),
+            #         severity=_severity_from_signals(signal_result.signals),
+            #     )
+            #     results.append(_build_record(event_id, image_path_str, img_data,
+            #                                  signal_result, None, tagging_result, "history"))
+            #     continue
 
             # Full interpretability pipeline
             probing_result = probe_analyser.analyse(image_path_str, clip_model)
@@ -170,11 +179,11 @@ def run_audit_batch(image_paths: list, clip_model, faiss_index, data_dict: dict)
                                            summary=remediation_result.overall_summary,
                                            severity=severity)
 
-            tag_history_index, tag_history_meta = add_to_history(
-                emb=emb, image_path=image_path_str, tags=tags, evidence_ids=[],
-                summary=remediation_result.overall_summary,
-                index=tag_history_index, meta=tag_history_meta,
-            )
+            # tag_history_index, tag_history_meta = add_to_history(
+            #     emb=emb, image_path=image_path_str, tags=tags, evidence_ids=[],
+            #     summary=remediation_result.overall_summary,
+            #     index=tag_history_index, meta=tag_history_meta,
+            # )
 
             results.append(_build_record(event_id, image_path_str, img_data,
                                          signal_result, interp, tagging_result, "interpretability"))
@@ -187,8 +196,8 @@ def run_audit_batch(image_paths: list, clip_model, faiss_index, data_dict: dict)
                             "timestamp": _now_iso(), "route": "error", "error": str(exc),
                             "is_failure_candidate": False, "annotation_state": "error"})
 
-    if tag_history_index is not None:
-        save_history(tag_history_index, tag_history_meta)
+    # if tag_history_index is not None:
+    #     save_history(tag_history_index, tag_history_meta)
 
     summary = {"total": len(image_paths), "failures": n_failures,
                "successes": n_success, "errors": n_errors}
