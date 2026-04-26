@@ -58,7 +58,8 @@ FAILURE_CONFIDENCE_THRESHOLD: float = getattr(config, "FAILURE_CONFIDENCE_THRESH
 class LayerProbeResult:
     """Result of a single layer's probe evaluation."""
     layer: int
-    accuracy: float
+    accuracy: float          # mean balanced accuracy across CV folds
+    accuracy_std: float      # std across folds — measures result stability
     train_accuracy: float
     n_train: int
     n_test: int
@@ -173,8 +174,10 @@ class ProbeBank:
             Dict of {layer: LayerProbeResult} with train/test accuracies.
         """
         from sklearn.linear_model import LogisticRegression
+        from sklearn.metrics import balanced_accuracy_score
         from sklearn.model_selection import train_test_split
         from sklearn.preprocessing import StandardScaler
+        from sklearn.utils import resample
 
         results: dict[int, LayerProbeResult] = {}
 
@@ -184,36 +187,68 @@ class ProbeBank:
                 logger.warning("Layer %d: only %d samples, skipping probe training.", layer, n_samples)
                 continue
 
-            # Stratify only if both classes are present
-            unique_classes = np.unique(labels)
-            stratify = labels if len(unique_classes) > 1 else None
+            # Balance classes by undersampling majority to minority size.
+            # This prevents probes from learning the base failure rate rather
+            # than layer-specific representational signal.
+            unique_classes, class_counts = np.unique(labels, return_counts=True)
+            if len(unique_classes) > 1:
+                n_min = int(class_counts.min())
+                balanced_idx = []
+                for cls in unique_classes:
+                    cls_idx = np.where(labels == cls)[0]
+                    sampled = resample(cls_idx, n_samples=n_min, random_state=42, replace=False)
+                    balanced_idx.append(sampled)
+                balanced_idx = np.concatenate(balanced_idx)
+                np.random.seed(42)
+                np.random.shuffle(balanced_idx)
+                X_bal = X[balanced_idx]
+                y_bal = labels[balanced_idx]
+            else:
+                X_bal, y_bal = X, labels
 
-            X_train, X_test, y_train, y_test = train_test_split(
-                X, labels,
-                test_size=PROBE_TEST_SIZE,
-                random_state=42,
-                stratify=stratify,
+            if len(X_bal) < PROBE_MIN_SAMPLES:
+                logger.warning("Layer %d: only %d balanced samples, skipping.", layer, len(X_bal))
+                continue
+
+            # 5-fold cross-validation with PCA + logistic regression pipeline.
+            # CV gives mean and std accuracy across folds — more reliable than
+            # a single train/test split and produces error bars for the chart.
+            from sklearn.decomposition import PCA
+            from sklearn.model_selection import StratifiedKFold, cross_val_score
+            from sklearn.pipeline import Pipeline
+
+            n_pca = min(50, X_bal.shape[0] // 5 - 1, X_bal.shape[1])
+            pipe = Pipeline([
+                ("scaler", StandardScaler()),
+                ("pca", PCA(n_components=n_pca, random_state=42)),
+                ("clf", LogisticRegression(max_iter=1000, random_state=42, C=0.01)),
+            ])
+
+            cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+            cv_scores = cross_val_score(
+                pipe, X_bal, y_bal,
+                cv=cv,
+                scoring="balanced_accuracy",
+                n_jobs=-1,
             )
+            test_acc = float(np.mean(cv_scores))
+            test_acc_std = float(np.std(cv_scores))
 
-            scaler = StandardScaler()
-            X_train_s = scaler.fit_transform(X_train)
-            X_test_s = scaler.transform(X_test)
+            # Fit final probe on all balanced data for inference use
+            pipe.fit(X_bal, y_bal)
+            self.probes[layer] = pipe
 
-            clf = LogisticRegression(max_iter=1000, random_state=42, C=1.0)
-            clf.fit(X_train_s, y_train)
-
-            train_acc = float(clf.score(X_train_s, y_train))
-            test_acc = float(clf.score(X_test_s, y_test))
+            train_acc = float(balanced_accuracy_score(y_bal, pipe.predict(X_bal)))
 
             # Store probe + scaler together
-            self.probes[layer] = (clf, scaler)
 
             result = LayerProbeResult(
                 layer=layer,
                 accuracy=test_acc,
+                accuracy_std=test_acc_std,
                 train_accuracy=train_acc,
-                n_train=len(y_train),
-                n_test=len(y_test),
+                n_train=int(len(X_bal) * 0.8),
+                n_test=int(len(X_bal) * 0.2),
             )
             results[layer] = result
             self.layer_results[layer] = result
@@ -230,21 +265,55 @@ class ProbeBank:
         """Return failure probability for one activation vector at a given layer.
 
         Returns None if no probe exists for that layer.
+        Handles both Pipeline (new) and tuple (legacy) probe formats.
         """
         if layer not in self.probes:
             return None
-        clf, scaler = self.probes[layer]
-        x = scaler.transform(activation.reshape(1, -1))
-        prob = clf.predict_proba(x)[0]
-        # Index 1 = failure class
-        return float(prob[1]) if len(prob) > 1 else float(prob[0])
+        probe = self.probes[layer]
+        try:
+            # New format: sklearn Pipeline
+            if hasattr(probe, "predict_proba"):
+                prob = probe.predict_proba(activation.reshape(1, -1))[0]
+            # Legacy format: (clf, scaler) or (clf, scaler, pca)
+            elif isinstance(probe, tuple):
+                if len(probe) == 3:
+                    clf, scaler, pca = probe
+                else:
+                    clf, scaler = probe
+                    pca = None
+                x = scaler.transform(activation.reshape(1, -1))
+                if pca is not None:
+                    x = pca.transform(x)
+                prob = clf.predict_proba(x)[0]
+            else:
+                return None
+            return float(prob[1]) if len(prob) > 1 else float(prob[0])
+        except Exception as e:
+            logger.warning("predict_layer failed for layer %d: %s", layer, e)
+            return None
 
     def save(self, path: str = PROBE_BANK_PATH) -> None:
+        # Serialise layer_results as plain dicts to avoid pickle module-path
+        # issues when loading from a different __main__ context.
+        # probes contain (clf, scaler, pca) — all sklearn objects with stable
+        # module paths, so they serialise correctly.
+        serialisable_results = {
+            layer: {
+                "layer": r.layer,
+                "accuracy": r.accuracy,
+                "accuracy_std": getattr(r, "accuracy_std", 0.0),
+                "train_accuracy": r.train_accuracy,
+                "n_train": r.n_train,
+                "n_test": r.n_test,
+            }
+            for layer, r in self.layer_results.items()
+        }
         with open(path, "wb") as f:
             pickle.dump({
                 "probes": self.probes,
-                "layer_results": self.layer_results,
+                "layer_results": serialisable_results,
                 "is_trained": self.is_trained,
+                "version": 2,  # marks PCA-enabled format
             }, f)
         logger.info("ProbeBank saved to '%s' (%d probes).", path, len(self.probes))
 
@@ -257,7 +326,18 @@ class ProbeBank:
         with open(path, "rb") as f:
             data = pickle.load(f)
         bank.probes = data["probes"]
-        bank.layer_results = data["layer_results"]
+        # Reconstruct LayerProbeResult from plain dicts
+        bank.layer_results = {
+            layer: LayerProbeResult(
+                layer=d["layer"],
+                accuracy=d["accuracy"],
+                accuracy_std=d.get("accuracy_std", 0.0),
+                train_accuracy=d["train_accuracy"],
+                n_train=d["n_train"],
+                n_test=d["n_test"],
+            )
+            for layer, d in data["layer_results"].items()
+        }
         bank.is_trained = data["is_trained"]
         logger.info("ProbeBank loaded from '%s' (%d probes).", path, len(bank.probes))
         return bank
@@ -473,13 +553,39 @@ def build_probe_bank_from_batch(
 
 if __name__ == "__main__":
     import argparse
+    import json
     from indexing.faiss_clip_indexer import load_clip_model
 
     parser = argparse.ArgumentParser(description="Build CLIP layer probes from pipeline output.")
     parser.add_argument("--batch", default="batch_results.json", help="Path to batch_results.json")
     parser.add_argument("--output", default=PROBE_BANK_PATH, help="Output probe bank path")
+    parser.add_argument("--skip-entanglement", action="store_true",
+                        help="Skip entanglement analysis after probing")
     args = parser.parse_args()
 
     print("[Probing] Loading CLIP model...")
     clip_model = load_clip_model()
-    build_probe_bank_from_batch(args.batch, clip_model, output_path=args.output)
+    bank = build_probe_bank_from_batch(args.batch, clip_model, output_path=args.output)
+
+    # Automatically run entanglement analysis and correlation after probing
+    if not args.skip_entanglement and bank.is_trained:
+        print("\n[Probing] Running entanglement analysis (Madasu et al. inspired)...")
+        from interpretability.entanglement import EntanglementAnalyser
+
+        with open(args.batch) as f:
+            batch_data = json.load(f)
+        image_paths = [r["image_path"] for r in batch_data.get("results", [])
+                       if r.get("image_path")]
+
+        max_images = getattr(config, "ENTANGLEMENT_MAX_IMAGES", 200)
+        analyser = EntanglementAnalyser(clip_model)
+        scores = analyser.compute_model_scores(image_paths, max_images=max_images)
+        correlation = analyser.correlate_with_probing(scores, bank)
+
+        output_data = {
+            "entanglement_scores": scores.to_dict(),
+            "probing_correlation": correlation.to_dict() if correlation else None,
+        }
+        with open("entanglement_scores.json", "w") as f:
+            json.dump(output_data, f, indent=2)
+        print("[Probing] Entanglement scores saved to 'entanglement_scores.json'.")
