@@ -1,20 +1,18 @@
 """
 Convert pipeline batch_results.json to dashboard Event schema.
 
-Updated for ImageNet-A + interpretability pipeline (v2.0).
-All field values match dashboard/data/schemas.py validation constraints exactly.
+Integrated pipeline v3.0 — combines interpretability signals with
+agentic routing decisions from dashboard/agent.py.
+
+Decision source priority:
+  1. agent_result (from run_failure_agent_pipeline) — used when present
+  2. Fallback deterministic derivation — used for success cases and errors
 """
 
 import json
 import os
 import pickle
 from pathlib import Path
-
-
-def _image_url(image_path: str) -> str:
-    """Convert absolute filesystem path to Streamlit static-served URL."""
-    filename = os.path.basename(image_path)
-    return f"/app/static/{filename}"
 
 
 def load_metadata(metadata_path: str) -> dict:
@@ -45,22 +43,18 @@ def _safe_float(v, default: float = 0.0) -> float:
         return default
 
 
-# Valid values per schemas.py
 VALID_ANNOTATION_STATES = {
     "pending", "auto_accepted", "human_review", "edge_case",
     "reviewed", "discarded", "auto_failure_tagged",
     "novel_failure", "failure_confirmed",
 }
-
 VALID_DECISIONS = {
     "auto_accept", "send_to_review", "discard",
     "auto_failure_tag", "novel_failure_review",
 }
-
 VALID_RETRIEVAL_ROUTES = {"history", "llm", "low_similarity"}
 VALID_TAG_TRUST_STATUSES = {"auto_accept", "human_review", "tag_conflict"}
 
-# Import controlled vocabulary
 try:
     from dashboard.config import CONTROLLED_VOCABULARY
 except ImportError:
@@ -71,12 +65,10 @@ except ImportError:
 
 
 def _sanitise_tags(tags: list) -> list:
-    """Keep only tags in the controlled vocabulary."""
     return [t for t in (tags or []) if t in CONTROLLED_VOCABULARY]
 
 
 def build_features(image_path: str, meta_index: dict) -> dict:
-    """Build Features-compatible dict (only the 4 fields the schema accepts)."""
     data = _lookup_metadata(image_path, meta_index)
     unique_cats = []
     if data:
@@ -100,66 +92,93 @@ def build_quality_metrics(image_path: str, meta_index: dict) -> dict:
     return {"image_width": width, "image_height": height, "detection_coverage": 0.0}
 
 
-def _derive_decision(result: dict) -> dict:
-    """Build AgentDecision-compatible dict matching schemas.py exactly."""
+def _build_agent_decision(result: dict) -> dict:
+    """Build AgentDecision-compatible dict from agent_result or fallback."""
+
+    agent = result.get("agent_result") or {}
     is_failure = bool(result.get("is_failure_candidate", False))
     signals = result.get("model_signals", {}) or {}
-    interp = result.get("interpretability") or {}
     clip_conf = _safe_float(signals.get("clip_confidence"), 0.5)
-    confidence = round(1.0 - clip_conf, 4)
-    geometry_type = interp.get("geometry_failure_type", "UNKNOWN")
-    failure_layer = interp.get("failure_layer")
-    remediation_summary = interp.get("remediation_summary", "")
 
-    if not is_failure:
-        decision = "auto_accept"
-        annotation_state = "auto_accepted"
-        reasoning = f"CLIP correctly classified this image (confidence={clip_conf:.2f})."
+    # Decision fields — prefer agent result
+    decision = agent.get("decision", "auto_accept" if not is_failure else "send_to_review")
+    if decision not in VALID_DECISIONS:
+        decision = "send_to_review" if is_failure else "auto_accept"
+
+    confidence = _safe_float(agent.get("confidence"), round(1.0 - clip_conf, 4))
+    reasoning = agent.get("reasoning", "")
+    llm_confidence = _safe_float(agent.get("llm_confidence"), confidence)
+    quality_score = _safe_float(agent.get("quality_score"), round(clip_conf, 4))
+    evidence_strength = _safe_float(agent.get("evidence_strength"), confidence)
+
+    # Annotation state — prefer agent result
+    annotation_state = result.get("annotation_state", "")
+    if annotation_state not in VALID_ANNOTATION_STATES:
+        annotation_state = "auto_accepted" if not is_failure else "human_review"
+
+    # Nested objects — use agent result structure if available
+    raw_quality = agent.get("quality_check", {})
+    if isinstance(raw_quality, dict) and "passed" in raw_quality:
+        quality_check = {
+            "passed": bool(raw_quality.get("passed", True)),
+            "reason": raw_quality.get("reason", ""),
+            "metrics": {
+                "image_width": int(raw_quality.get("metrics", {}).get("image_width", 0)),
+                "image_height": int(raw_quality.get("metrics", {}).get("image_height", 0)),
+                "detection_coverage": _safe_float(raw_quality.get("metrics", {}).get("detection_coverage", 0.0)),
+            }
+        }
     else:
-        decision = "send_to_review"
-        annotation_state = "human_review"
-        layer_str = f" at layer {failure_layer}" if failure_layer is not None else ""
-        reasoning = (
-            f"CLIP misclassified this image. "
-            f"Failure type: {geometry_type}{layer_str}. "
-            f"{remediation_summary}"
-        )
+        quality_check = {"passed": True, "reason": "", "metrics": {
+            "image_width": 0, "image_height": 0, "detection_coverage": 0.0,
+        }}
 
-    # All nested objects must match their respective schemas exactly
-    quality_check = {"passed": True, "reason": "", "metrics": {
-        "image_width": 0, "image_height": 0, "detection_coverage": 0.0,
-    }}
-
-    route = result.get("route", "low_similarity")
-    if route not in VALID_RETRIEVAL_ROUTES:
-        route = "low_similarity"
+    raw_route = agent.get("retrieval_route", {})
+    if isinstance(raw_route, dict):
+        route_val = raw_route.get("route", result.get("route", "low_similarity"))
+    else:
+        route_val = result.get("route", "low_similarity")
+    if route_val not in VALID_RETRIEVAL_ROUTES:
+        route_val = "low_similarity"
 
     retrieval_route = {
         "status": "pass",
         "cluster_id": None,
-        "max_similarity": 0.0,
-        "avg_similarity": 0.0,
-        "num_above_threshold": 0,
-        "route": route,
-        "history_cos_sim": None,
+        "max_similarity": _safe_float(raw_route.get("max_similarity") if isinstance(raw_route, dict) else None),
+        "avg_similarity": _safe_float(raw_route.get("avg_similarity") if isinstance(raw_route, dict) else None),
+        "num_above_threshold": int(raw_route.get("num_above_threshold", 0) if isinstance(raw_route, dict) else 0),
+        "route": route_val,
+        "history_cos_sim": raw_route.get("history_cos_sim") if isinstance(raw_route, dict) else None,
     }
 
-    tag_trust = {
-        "status": "human_review" if is_failure else "auto_accept",
-        "tag_agreement": 0.0,
-        "confidence": confidence,
-        "reasoning": reasoning,
-    }
+    raw_trust = agent.get("tag_trust", {})
+    if isinstance(raw_trust, dict):
+        trust_status = raw_trust.get("status", "human_review")
+        if trust_status not in VALID_TAG_TRUST_STATUSES:
+            trust_status = "human_review"
+        tag_trust = {
+            "status": trust_status,
+            "tag_agreement": _safe_float(raw_trust.get("tag_agreement")),
+            "confidence": _safe_float(raw_trust.get("confidence"), confidence),
+            "reasoning": raw_trust.get("reasoning", reasoning),
+        }
+    else:
+        tag_trust = {
+            "status": "human_review" if is_failure else "auto_accept",
+            "tag_agreement": 0.0,
+            "confidence": confidence,
+            "reasoning": reasoning,
+        }
 
     return {
         "annotation_state": annotation_state,
         "agent_decision": {
             "decision": decision,
-            "confidence": confidence,
+            "confidence": min(max(confidence, 0.0), 1.0),
             "reasoning": reasoning,
-            "llm_confidence": confidence,
-            "quality_score": round(clip_conf, 4),
-            "evidence_strength": confidence,  # float, not string
+            "llm_confidence": min(max(llm_confidence, 0.0), 1.0),
+            "quality_score": min(max(quality_score, 0.0), 1.0),
+            "evidence_strength": min(max(evidence_strength, 0.0), 1.0),
             "quality_check": quality_check,
             "retrieval_route": retrieval_route,
             "tag_trust": tag_trust,
@@ -168,13 +187,18 @@ def _derive_decision(result: dict) -> dict:
 
 
 def _build_tag_proposal(result: dict) -> dict:
-    """Build TagProposal-compatible dict."""
+    """Build TagProposal from failure_diagnosis or interpretability."""
     diagnosis = result.get("failure_diagnosis") or {}
     tags = _sanitise_tags(diagnosis.get("tags", []))
+
+    # Prefer LLM causal summary, fall back to remediation summary
+    causal_summary = diagnosis.get("causal_summary", "")
     interp = result.get("interpretability") or {}
     remediation_steps = interp.get("remediation_steps", [])
 
-    if remediation_steps:
+    if causal_summary:
+        evidence_summary = causal_summary
+    elif remediation_steps:
         step_strs = [
             f"{s.get('priority', i+1)}. {s.get('description', '')}"
             for i, s in enumerate(remediation_steps[:3])
@@ -185,24 +209,33 @@ def _build_tag_proposal(result: dict) -> dict:
 
     return {
         "proposed_tags": tags,
-        "evidence_event_ids": [],
-        "evidence_summary": evidence_summary[:500],  # cap length
+        "evidence_event_ids": [str(e) for e in diagnosis.get("evidence_ids", [])],
+        "evidence_summary": evidence_summary[:500],
         "confidence": 0.9 if tags else 0.5,
     }
 
 
 def _build_failure_diagnosis(result: dict) -> dict | None:
-    """Build FailureDiagnosis-compatible dict."""
     diagnosis = result.get("failure_diagnosis")
     if not diagnosis:
         return None
     tags = _sanitise_tags(diagnosis.get("tags", []))
+
+    # Merge agent severity if available
+    agent = result.get("agent_result") or {}
+    severity = _safe_float(
+        agent.get("severity") or diagnosis.get("severity"), 0.0
+    )
+
     return {
         "failure_tags": tags,
         "evidence_ids": diagnosis.get("evidence_ids", []),
         "contrastive_ids": diagnosis.get("contrastive_ids", []),
-        "causal_summary": diagnosis.get("summary", ""),
-        "severity": min(float(diagnosis.get("severity", 0.0)), 1.0),
+        "causal_summary": diagnosis.get(
+            "causal_summary",
+            diagnosis.get("summary", "")
+        ),
+        "severity": min(float(severity), 1.0),
         "schema_version": "2.0",
         "route": result.get("route", "interpretability"),
     }
@@ -223,11 +256,10 @@ def convert(batch: dict, metadata: dict) -> list[dict]:
 
         features = build_features(image_path, meta_index)
         quality_metrics = build_quality_metrics(image_path, meta_index)
-        decision_block = _derive_decision(r)
+        decision_block = _build_agent_decision(r)
         tag_proposal = _build_tag_proposal(r)
         failure_diagnosis = _build_failure_diagnosis(r)
 
-        # model_signals — only include fields the schema knows about
         raw_signals = r.get("model_signals") or {}
         model_signals = {
             "clip_confidence": _safe_float(raw_signals.get("clip_confidence")),
@@ -253,7 +285,7 @@ def convert(batch: dict, metadata: dict) -> list[dict]:
 
         event = {
             "event_id": event_id,
-            "image_path": _image_url(image_path),
+            "image_path": image_path,
             "coco_image_id": 0,
             "features": features,
             "annotation_state": decision_block["annotation_state"],
@@ -272,10 +304,14 @@ def convert(batch: dict, metadata: dict) -> list[dict]:
             "model_signals": model_signals,
             "cross_model_disagreement": r.get("cross_model_disagreement"),
             "failure_diagnosis": failure_diagnosis,
-            # Extra fields for dashboard display (not in schema, stored separately)
             "_interpretability": r.get("interpretability"),
-            "_ground_truth_label": (metadata.get(event_id) or {}).get("ground_truth_label", ""),
+            "_agent_route": r.get("agent_result", {}).get("route", r.get("route", "")),
+            "_agent_severity": _safe_float((r.get("agent_result") or {}).get("severity")),
             "_is_failure": bool(r.get("is_failure_candidate", False)),
+            "_ground_truth_label": (
+                (r.get("features") or {}).get("ground_truth_label", "")
+                or _safe_float(None) and ""
+            ),
         }
         events.append(event)
 
