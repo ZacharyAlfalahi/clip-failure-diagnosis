@@ -23,10 +23,7 @@ __pycache__/
 .pytest_cache/
 
 # Virtual environments
-venv/
 .venv/
-.venv-1/
-.env
 
 # IDE
 .vscode/

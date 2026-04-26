@@ -18,7 +18,7 @@ QUERY_IMAGE_PATH = "./images/" #sample image path for testing
 
 # similarity threshold
 THRESHOLD = 0.70
-LLM_MODEL_NAME = "llama-3.3-70b-versatile"
+LLM_MODEL_NAME = "llama3.2"
 TAGS_OUTPUT_PATH = "tags.json"
 
 # Historical retrieval

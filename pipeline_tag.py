@@ -91,13 +91,14 @@ def _tag_with_llm(query_event: EventSummary, neighbours: list, max_retries: int 
     valid_neighbour_ids = {n.event.image_id for n in neighbours}
     base_prompt = build_prompt(query_event, neighbours)
     allowed = ", ".join(AllowedTag.values())
+    model = config.LLM_MODEL_NAME
 
     last_error = None
     prompt = base_prompt
     for attempt in range(1, max_retries + 1):
         raw_response = llm_generate(
             prompt=prompt,
-            model=config.LLM_MODEL_NAME,
+            model=model,
             temperature=0.05 * attempt,
         )
         try:

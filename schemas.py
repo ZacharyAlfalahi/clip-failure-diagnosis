@@ -184,8 +184,8 @@ class CrossModelDisagreement:
 
     scene_consistency_score: float = 0.0
     all_model_consensus: bool = False
-    dino_available: bool = True
-    checks_evaluated: int = 3
+    dino_available: bool = False
+    checks_evaluated: int = 2
 
     def to_dict(self) -> dict:
         return {

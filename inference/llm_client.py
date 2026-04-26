@@ -1,6 +1,5 @@
-""" Groq LLM client (OpenAI-compatible API)."""
+""" Ollama LLM client (OpenAI-compatible API)."""
 
-import os
 import re
 import time
 
@@ -9,21 +8,20 @@ from openai import OpenAI
 
 load_dotenv()
 
-DEFAULT_MODEL = "llama-3.3-70b-versatile"
+OLLAMA_BASE_URL = "http://localhost:11434/v1"
+OLLAMA_API_KEY = "ollama"
+DEFAULT_MODEL = "llama3.2"
 DEFAULT_MAX_RETRIES = 3
 DEFAULT_RETRY_DELAY_SECONDS = 2.0
 
 
 def _get_client() -> OpenAI:
-    """ Create a client pointing at the Groq API."""
-    api_key = os.getenv("GROQ_API_KEY")
-    if not api_key:
-        raise RuntimeError("GROQ_API_KEY not set. Add it to your .env file.")
-    return OpenAI(base_url="https://api.groq.com/openai/v1", api_key=api_key)
+    """Create a client pointing at the local Ollama OpenAI-compatible API."""
+    return OpenAI(base_url=OLLAMA_BASE_URL, api_key=OLLAMA_API_KEY)
 
 
 def _extract_retry_delay_seconds(exc: Exception) -> float | None:
-    """Parse Groq/OpenAI rate-limit messages for a suggested retry delay."""
+    """Parse OpenAI-compatible rate-limit messages for a suggested retry delay."""
     text = str(exc)
     match = re.search(r"try again in\s+([0-9]+(?:\.[0-9]+)?)s", text, flags=re.IGNORECASE)
     if match:
@@ -54,12 +52,12 @@ def generate(
     max_retries: int = DEFAULT_MAX_RETRIES,
     retry_delay_seconds: float = DEFAULT_RETRY_DELAY_SECONDS,
 ) -> str:
-    """ Call Groq chat completions and return the response text.
+    """Call Ollama chat completions and return the response text.
 
     Uses response_format=json_object to force valid JSON output.
 
     Raises:
-        RuntimeError: If GROQ_API_KEY is not set or the request fails.
+        Exception: If Ollama is not running, the model is unavailable, or the request fails.
     """
     client = _get_client()
     attempts = max(1, max_retries)
@@ -88,9 +86,10 @@ def generate(
 
 
 def check_model_available(model: str = DEFAULT_MODEL) -> bool:
-    """ Check if Groq API key is configured."""
+    """Check whether the local Ollama endpoint is reachable."""
     try:
-        _get_client()
+        client = _get_client()
+        client.models.list()
         return True
-    except RuntimeError:
+    except Exception:
         return False

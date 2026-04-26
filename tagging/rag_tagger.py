@@ -278,7 +278,7 @@ def diagnose_failure(
         query_event: EventSummary with model_signals and disagreement.
         failure_neighbours: From failure_history_store.lookup_similar_failures().
         contrastive_neighbours: From failure_history_store.lookup_contrastive_successes().
-        model: Groq model name (defaults to config.LLM_MODEL_NAME).
+        model: Ollama model name (defaults to config.LLM_MODEL_NAME).
         max_retries: Number of LLM call attempts.
     """
     import config as _config
@@ -385,7 +385,7 @@ def tag_image(query_image_path, top_k=5, llm_model=None, max_retries=2):
     Loads CLIP model, FAISS index, and metadata from disk, then runs:
     1. Retrieve similar images via FAISS
     2. Build structured prompt
-    3. Call Groq LLM
+    3. Call Ollama LLM
     4. Validate and return result
     """
     import pickle
@@ -490,12 +490,12 @@ if __name__ == "__main__":
         "--top-k", type=int, default=5,
         help="Number of neighbours to retrieve",
     )
-    parser.add_argument("--model", default=None, help="Groq model name (defaults to config.LLM_MODEL_NAME)")
+    parser.add_argument("--model", default=None, help="Ollama model name (defaults to config.LLM_MODEL_NAME)")
     parser.add_argument("--output", default=None, help="Path to export JSON result")
     args = parser.parse_args()
 
     if not check_model_available(args.model):
-        print("WARNING: Groq API key not configured. Set GROQ_API_KEY in .env")
+        print("WARNING: Ollama is not reachable at http://localhost:11434. Run 'ollama serve' and 'ollama pull llama3.2'.")
 
     result = tag_image(args.image, top_k=args.top_k, llm_model=args.model)
 

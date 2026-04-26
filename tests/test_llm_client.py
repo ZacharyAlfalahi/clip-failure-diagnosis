@@ -34,8 +34,6 @@ class TestRetryHelpers:
 class TestGenerate:
 
     def test_retries_on_rate_limit_and_returns_content(self, monkeypatch) -> None:
-        monkeypatch.setenv("GROQ_API_KEY", "test-key")
-
         response = SimpleNamespace(
             choices=[SimpleNamespace(message=SimpleNamespace(content='{"ok": true}'))]
         )
@@ -58,8 +56,6 @@ class TestGenerate:
         assert sleep_calls == [pytest.approx(0.25)]
 
     def test_raises_after_exhausting_rate_limit_retries(self, monkeypatch) -> None:
-        monkeypatch.setenv("GROQ_API_KEY", "test-key")
-
         create = MagicMock(side_effect=[
             DummyRateLimitError("Rate limit reached"),
             DummyRateLimitError("Rate limit reached"),

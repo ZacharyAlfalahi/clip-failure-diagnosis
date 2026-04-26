@@ -81,8 +81,8 @@ def _merge_results(tag_records: list[dict], audit_records: list[dict]) -> list[d
 
 def main() -> None:
     if not check_model_available():
-        print("WARNING: GROQ_API_KEY not set or Groq API unreachable.")
-        print("         LLM tagging will fail. Set GROQ_API_KEY in your .env file.\n")
+        print("WARNING: Ollama not reachable at http://localhost:11434.")
+        print("         LLM tagging will fail. Run 'ollama serve' and 'ollama pull llama3.2'.\n")
 
     # Discover images once
     all_images = _discover_images(IMAGE_FOLDER, IMAGE_EXTENSIONS)

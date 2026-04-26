@@ -12,7 +12,7 @@ For each image, the pipeline:
 2. **Splits images** — high-confidence images go into the success pool for benchmarking and contrastive retrieval; low-confidence or inconsistent images enter the failure pipeline
 3. **Runs a 3-stage failure agent**:
    - **Stage 1 (Known Failure)** — vector-index lookup against confirmed past failures; auto-tags if similarity exceeds threshold
-   - **Stage 2 (RAG Diagnosis)** — retrieves similar failures and contrastive successes, calls Groq LLM to produce a structured causal explanation
+   - **Stage 2 (RAG Diagnosis)** — retrieves similar failures and contrastive successes, calls a local Ollama LLM to produce a structured causal explanation
    - **Stage 3 (Novel Failure)** — no close neighbours → routes to human experts for inspection and potential taxonomy expansion
 4. **Records a traceable decision path** — routing logic, thresholds triggered, retrieved evidence, and a confidence score
 5. **Surfaces results in a Streamlit dashboard** — triage queue, detail inspection, failure library, analytics (including DINO signal breakdowns), and audit log
@@ -65,17 +65,22 @@ python -c "from groundingdino.util.inference import load_model; print('DINO ok')
 
 If either import fails, re-run `bash install.sh` (or, manually, the line that installs that package with `--no-build-isolation`).
 
-### 2. Configure the Groq API key
+### 2. Install and run Ollama
 
-Copy `.env.example` to `.env` and add your key:
+Install Ollama (Linux):
 
 ```bash
-cp .env.example .env
-# then edit .env:
-GROQ_API_KEY=your_groq_api_key_here
+curl -fsSL https://ollama.com/install.sh | sh
 ```
 
-Get a free key at [console.groq.com](https://console.groq.com). The pipeline uses `llama-3.3-70b-versatile` by default.
+Start the daemon and pull the default model:
+
+```bash
+ollama serve            # leave running in a separate shell
+ollama pull llama3.2
+```
+
+The pipeline talks to Ollama at `http://localhost:11434/v1` via its OpenAI-compatible API and requires no API key. The default model is `llama3.2`.
 
 ### 3. Download the SAM checkpoint
 
@@ -83,7 +88,7 @@ Get a free key at [console.groq.com](https://console.groq.com). The pipeline use
 curl -L -o sam_vit_h_4b8939.pth https://dl.fbaipublicfiles.com/segment_anything/sam_vit_h_4b8939.pth
 ```
 
-### 4. Download the GroundingDINO checkpoint (optional)
+### 4. Download the GroundingDINO checkpoint
 
 ```bash
 curl -L -o groundingdino_swint_ogc.pth https://github.com/IDEA-Research/GroundingDINO/releases/download/v0.1.0-alpha/groundingdino_swint_ogc.pth
@@ -145,18 +150,17 @@ swegp/
 ├── schemas.py                   # Data models and failure mode taxonomy
 ├── coco_downloader.py           # Downloads COCO-2017 dataset via FiftyOne
 ├── pipeline.py                  # Coordinator: runs tag + audit concurrently
-├── pipeline_tag.py              # RAG tagging pipeline (CLIP + FAISS + Groq LLM)
-├── pipeline_audit.py            # Failure audit pipeline (CLIP + SAM + DINO + Groq LLM)
+├── pipeline_tag.py              # RAG tagging pipeline (CLIP + FAISS + Ollama LLM)
+├── pipeline_audit.py            # Failure audit pipeline (CLIP + SAM + DINO + Ollama LLM)
 ├── pipeline_to_dashboard.py     # Converts batch_results.json → events.json
 ├── api.py                       # FastAPI server for online diagnosis
-├── .env.example                 # API key template
 │
 ├── indexing/
 │   ├── faiss_clip_indexer.py    # CLIP embeddings + FAISS index creation
 │   └── retrieval.py             # Image-to-image similarity search
 │
 ├── inference/
-│   ├── llm_client.py            # Groq LLM interface (OpenAI-compatible)
+│   ├── llm_client.py            # Ollama LLM interface (OpenAI-compatible)
 │   └── model_runner.py          # Signal extraction: CLIP, SAM, GroundingDINO
 │
 ├── stores/
@@ -194,7 +198,7 @@ Key settings in [`config.py`](config.py):
 | `TOP_K` | `3` | Neighbours retrieved per query |
 | `THRESHOLD` | `0.70` | Min similarity to trigger LLM tagging |
 | `TAG_HISTORY_THRESHOLD` | `0.80` | Min similarity to reuse a cached tag |
-| `LLM_MODEL_NAME` | `llama-3.3-70b-versatile` | Groq model name |
+| `LLM_MODEL_NAME` | `llama3.2` | Ollama model name |
 | `FAILURE_CONFIDENCE_THRESHOLD` | `0.50` | Score below this → failure candidate |
 | `KNOWN_FAILURE_THRESHOLD` | `0.85` | FAISS sim for auto-tag in Stage 1 |
 | `SEVERITY_ESCALATION_THRESHOLD` | `0.70` | Severity above this escalates to human review |
@@ -219,7 +223,7 @@ For each image:
 
 1. **History check** — if a previously-tagged similar image exists (similarity ≥ `TAG_HISTORY_THRESHOLD`), inherit its tags
 2. **FAISS retrieval** — fetch top-K nearest neighbours
-3. **LLM tagging** — if top neighbour similarity ≥ `THRESHOLD`, call Groq with retrieved context to propose tags
+3. **LLM tagging** — if top neighbour similarity ≥ `THRESHOLD`, call Ollama with retrieved context to propose tags
 4. **Low similarity** — store neighbours only; flag for human review
 
 ### Failure audit pipeline (`pipeline_audit.py`)
@@ -229,6 +233,6 @@ For each image:
 1. **Signal extraction** — CLIP + SAM Tier 1 signals always; Tier 2 (including DINO) computed only for failure candidates
 2. **Failure candidate check** — `clip_confidence < 0.50` OR `sam_iou_score < 0.50`
 3. **Stage 1 (Known Failure)** — vector-index lookup; auto-tag if top failure similarity ≥ `KNOWN_FAILURE_THRESHOLD`
-4. **Stage 2 (RAG Diagnosis)** — retrieve similar failures + contrastive successes; Groq LLM produces causal diagnosis including DINO signal analysis
+4. **Stage 2 (RAG Diagnosis)** — retrieve similar failures + contrastive successes; Ollama LLM produces causal diagnosis including DINO signal analysis
 5. **Stage 3 (Novel Failure)** — no close neighbours → human review queue
 6. **Severity escalation** — DINO low detection confidence and label agreement amplify severity; if severity > `SEVERITY_ESCALATION_THRESHOLD`, always routes to human review
