@@ -14,7 +14,6 @@ from dashboard.config import (
     AGENT_W_QUALITY_SCORE,
     LLM_W_SIMILARITY,
     LLM_W_TAG_AGREEMENT,
-    QUALITY_MAX_COVERAGE,
     QUALITY_MIN_COVERAGE,
     QUALITY_MIN_HEIGHT,
     QUALITY_MIN_WIDTH,
@@ -111,8 +110,6 @@ def run_quality_gate(quality_metrics: dict, features: dict) -> tuple[bool, str]:
         return False, "No objects detected in image"
     if cov < QUALITY_MIN_COVERAGE:
         return False, f"Detection coverage too low ({cov:.4f}), minimum is {QUALITY_MIN_COVERAGE}"
-    if cov > QUALITY_MAX_COVERAGE:
-        return False, f"Detection coverage anomalously high ({cov:.4f}), maximum is {QUALITY_MAX_COVERAGE}"
     return True, ""
 
 
@@ -294,10 +291,14 @@ def run_agent_pipeline(
     neighbour_tag_data: list[dict],
     history_hit: bool = False,
     history_cos_sim: float | None = None,
+    run_tag_trust_stage: bool = True,
 ) -> dict:
-    """ Run the complete 3-stage agent pipeline and return the full decision dict.
+    """ Run the agent pipeline and return the decision dict.
 
-    This is the single entry point for both mock and real pipelines.
+    `run_tag_trust_stage`: when False, Tag Trust is skipped and the caller
+    is expected to set the decision/state (e.g. via run_failure_agent_pipeline
+    for failure candidates). agent_confidence is always computed from the
+    formula and never overridden.
     """
     # Stage 1: Quality Gate
     passed, reason = run_quality_gate(quality_metrics, features)
@@ -314,17 +315,35 @@ def run_agent_pipeline(
         history_cos_sim=history_cos_sim,
     )
 
-    # Stage 3: Tag Trust (with derived LLM confidence)
+    # Tag agreement and LLM confidence are inputs to the formula, so always
+    # computed regardless of whether the Tag Trust stage runs.
     avg_sim = retrieval_result["avg_similarity"]
     tag_agreement = compute_tag_agreement(proposed_tags, neighbour_tag_data)
     llm_confidence = compute_llm_confidence(avg_sim, tag_agreement)
-    tag_trust_result = run_tag_trust(llm_confidence, tag_agreement)
 
-    # Final decision
-    decision, reasoning = derive_final_decision(quality_result, retrieval_result, tag_trust_result)
-    state = derive_annotation_state(quality_result, retrieval_result, tag_trust_result)
+    if run_tag_trust_stage:
+        tag_trust_result = run_tag_trust(llm_confidence, tag_agreement)
+        decision, reasoning = derive_final_decision(quality_result, retrieval_result, tag_trust_result)
+        state = derive_annotation_state(quality_result, retrieval_result, tag_trust_result)
+    else:
+        # Failure-candidate path: the failure agent is the decision authority.
+        # We still respect a quality-gate failure (it is a hard precondition),
+        # but otherwise the caller will populate decision/state.
+        tag_trust_result = {
+            "status": "skipped",
+            "tag_agreement": tag_agreement,
+            "confidence": round(llm_confidence, 3),
+            "reasoning": "Tag Trust skipped: image is a failure candidate; routed via failure agent.",
+        }
+        if not quality_result["passed"]:
+            decision, reasoning = "discard", quality_result["reason"]
+            state = "human_review"
+        else:
+            decision, reasoning, state = None, None, None
 
-    # Agent confidence
+    # Agent confidence is the formula output and stays authoritative on every
+    # path. Callers that override should override decision/reasoning/state,
+    # not confidence.
     agent_confidence = compute_agent_confidence(
         llm_confidence=llm_confidence,
         quality_result=quality_result,
@@ -332,8 +351,6 @@ def run_agent_pipeline(
         avg_similarity=avg_sim,
     )
 
-    # Evidence strength and quality score are exposed for the detail-page
-    # confidence decomposition view.
     q_score = compute_quality_score(quality_result)
     e_strength = compute_evidence_strength(len(neighbours), avg_sim)
 
@@ -346,6 +363,7 @@ def run_agent_pipeline(
         "tag_trust": tag_trust_result,
         "annotation_state": state,
         "llm_confidence": llm_confidence,
+        "tag_agreement": tag_agreement,
         "quality_score": q_score,
         "evidence_strength": e_strength,
     }
