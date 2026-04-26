@@ -1,80 +1,80 @@
-# Foundation Model Failure Auditing Pipeline
+# CLIP Failure Analysis: Representation Interpretability Pipeline
 
-An agent-orchestrated retrieval-augmented pipeline for systematically detecting, diagnosing, and cataloguing failure modes in foundation vision models (CLIP, SAM, GroundingDINO). The system turns black-box model behaviour into structured, actionable intelligence that practitioners can use to improve model performance, reduce risk, and meet regulatory requirements.
+A system for detecting, diagnosing, and explaining CLIP misclassification failures using layer-wise representation analysis. The system identifies *why* CLIP fails on individual images, localises the failure to a specific internal layer, classifies the failure geometry, and recommends concrete remediations — without requiring an LLM or manual inspection.
+
+Evaluated on ImageNet-A (Hendrycks et al., 2021) — a dataset of natural adversarial images specifically designed to expose systematic failures in vision models including CLIP.
 
 ---
 
 ## How It Works
 
-For each image, the pipeline:
+For each image the pipeline:
 
-1. **Extracts model signals** — CLIP confidence, entropy, neighbourhood purity; SAM IoU, stability, and fragmentation index; GroundingDINO detection confidence, count, box entropy, localization stability, and CLIP label agreement; plus cross-model disagreement scores
-2. **Splits images** — high-confidence images go into the success pool for benchmarking and contrastive retrieval; low-confidence or inconsistent images enter the failure pipeline
-3. **Runs a 3-stage failure agent**:
-   - **Stage 1 (Known Failure)** — vector-index lookup against confirmed past failures; auto-tags if similarity exceeds threshold
-   - **Stage 2 (RAG Diagnosis)** — retrieves similar failures and contrastive successes, calls Groq LLM to produce a structured causal explanation
-   - **Stage 3 (Novel Failure)** — no close neighbours → routes to human experts for inspection and potential taxonomy expansion
-4. **Records a traceable decision path** — routing logic, thresholds triggered, retrieved evidence, and a confidence score
-5. **Surfaces results in a Streamlit dashboard** — triage queue, detail inspection, failure library, analytics (including DINO signal breakdowns), and audit log
+1. **Detects failure** — CLIP classifies the image zero-shot against 200 ImageNet-A categories. If the ground-truth label is absent from CLIP's top-5 predictions, the image is a failure.
+2. **Localises failure** — Layer-wise linear probes (trained on CLIP's internal ViT activations) identify the earliest layer where failure signal becomes detectable.
+3. **Classifies failure geometry** — FAISS neighbourhood analysis determines whether the failure is OOD (image is in a sparse embedding region) or BOUNDARY (image sits between two class clusters).
+4. **Recommends remediation** — Deterministic rules map (failure layer, geometry type) → prioritised remediation steps.
+5. **Computes entanglement correlation** — Cross-layer representational similarity is correlated with probe accuracy, extending Madasu et al. (2024) to instance-level failure localisation.
 
-Human reviewers approve, edit, or reject diagnoses. Confirmed failures are added back to the failure pool so the system learns over time.
+---
+
+## Key Results
+
+| Metric | Value |
+|--------|-------|
+| CLIP failure rate on ImageNet-A | ~59% |
+| Best probe layer (balanced accuracy) | Layer 10 — 0.709 |
+| Worst probe layer (balanced accuracy) | Layer 0 — 0.534 ≈ random |
+| Entanglement–probing correlation | r = −0.61, p = 0.047 |
+| Probe evaluation method | 5-fold cross-validated balanced accuracy |
 
 ---
 
 ## Failure Mode Taxonomy
 
-| Tag | Class | Models | Trigger |
-|---|---|---|---|
-| `ZERO_SHOT_CONFUSION` | Distribution | CLIP, DINO | Low confidence + high entropy across all models |
-| `BOUNDARY_AMBIGUITY` | Boundary | SAM | High boundary pixel ratio; ambiguous or low-contrast edges |
-| `FINE_GRAINED_CONFUSION` | Semantic | CLIP | Embedding in low-purity neighbourhood of similar subcategories |
-| `OCCLUSION_FAILURE` | Structural | SAM | Mask fragmentation caused by object occlusion |
-| `SCALE_MISMATCH` | Structural | CLIP, SAM | Performance degradation on very small or very large objects |
-| `LOW_TEXTURE_REGION` | Surface | CLIP, SAM, DINO | Low-texture surfaces reduce all model confidence |
-| `LIGHTING_EXTREME` | Environmental | CLIP, SAM | Extreme over/under-exposure degrades feature extraction |
-| `CROWDING_FAILURE` | Structural | DINO | Dense scenes exceed DINO detection capacity |
-
-GroundingDINO signals now drive `CROWDING_FAILURE` and contribute to `ZERO_SHOT_CONFUSION` and `LOW_TEXTURE_REGION` tagging decisions.
+| Tag | Class | Trigger |
+|-----|-------|---------|
+| `OOD_FAILURE` | Distribution | Image in sparse CLIP embedding region (mean neighbour distance > 0.50) |
+| `BOUNDARY_FAILURE` | Semantic | Image near decision boundary (neighbourhood purity < 0.70) |
+| `ZERO_SHOT_CONFUSION` | Distribution | CLIP confidence below zero-shot threshold |
+| `FINE_GRAINED_CONFUSION` | Semantic | Low neighbourhood purity without clear boundary |
+| `SCALE_MISMATCH` | Structural | Confidence degrades with extreme object scale |
+| `LOW_TEXTURE_REGION` | Surface | Low-texture surfaces reduce CLIP confidence |
+| `LIGHTING_EXTREME` | Environmental | Extreme exposure degrades feature extraction |
 
 ---
 
 ## Setup
 
-### 1. Install dependencies
+### 1. Clone and install dependencies
 
 ```bash
-bash install.sh
+git clone <repo>
+cd swegp
+pip install -r requirements.txt
 ```
 
-This installs `requirements.txt` first, then installs `segment-anything` and `groundingdino` from source with `--no-build-isolation` (required because their `setup.py` calls pip internally). Ensure `git` is available.
+No GPU required. All components run on CPU. CLIP inference is the bottleneck — expect ~1-2 seconds per image on CPU.
 
-### 2. Configure the Groq API key
+### 2. Download ImageNet-A (~1.3 GB)
 
-Copy `.env.example` to `.env` and add your key:
+Download the tar file directly in your browser:
+
+```
+https://people.eecs.berkeley.edu/~hendrycks/imagenet-a.tar
+```
+
+Save it to your project root, then extract:
 
 ```bash
-cp .env.example .env
-# then edit .env:
-GROQ_API_KEY=your_groq_api_key_here
+tar -xf imagenet-a.tar
 ```
 
-Get a free key at [console.groq.com](https://console.groq.com). The pipeline uses `llama-3.3-70b-versatile` by default.
+This creates an `imagenet-a/` folder containing subfolders named by synset ID (e.g. `n01498041/`, `n02085620/`), each containing images.
 
-### 3. Download the SAM checkpoint
-
-```bash
-curl -L -o sam_vit_h_4b8939.pth https://dl.fbaipublicfiles.com/segment_anything/sam_vit_h_4b8939.pth
-```
-
-The checkpoint (~2.4 GB) must be present in the project root. Without it, `load_sam_model()` returns `None` silently and all SAM signals default to `0.0`.
-
-### 4. Download the GroundingDINO checkpoint (optional)
-
-```bash
-curl -L -o groundingdino_swint_ogc.pth https://github.com/IDEA-Research/GroundingDINO/releases/download/v0.1.0-alpha/groundingdino_swint_ogc.pth
-```
-
-Without it, DINO signals are skipped gracefully and the pipeline continues with CLIP + SAM only.
+> **Alternative sources** if the Berkeley URL is slow:
+> - Hugging Face: `https://huggingface.co/datasets/flax-sentence-embeddings/imagenet-a`
+> - Kaggle: search "imagenet-a hendrycks"
 
 ---
 
@@ -82,45 +82,131 @@ Without it, DINO signals are skipped gracefully and the pipeline continues with 
 
 All commands should be run from the project root (`swegp/`).
 
-```bash
-# 1. Download 1000 COCO images and extract metadata
-python coco_downloader.py
-
-# 2. Generate CLIP embeddings and build FAISS index
-python -m indexing.faiss_clip_indexer
-
-# 3. Run both pipelines concurrently (tag + audit) and write batch_results.json
-python pipeline.py
-
-# 4. Convert pipeline output to dashboard schema
-python pipeline_to_dashboard.py batch_results.json -o events.json --metadata image_metadata.pkl
-
-# 5. Launch the human review dashboard
-streamlit run dashboard/app.py        # opens at http://localhost:8501
-```
-
-`pipeline.py` runs the RAG tagging pipeline and the failure audit pipeline simultaneously using a thread pool, merges their outputs by image path, and overwrites `batch_results.json` with a single unified result set. There is no `--mode` flag.
-
-### Optional: Online Diagnosis API
+### Step 1 — Prepare the dataset
 
 ```bash
-uvicorn api:app --host 0.0.0.0 --port 8000
-# POST /diagnose   — upload an image for real-time failure diagnosis
-# GET  /health     — check model load status
+python imagenet_loader.py
 ```
+
+Reads the extracted `imagenet-a/` folder, samples up to `SAMPLE_SIZE` images (default 1000), builds `image_metadata.pkl` with ground-truth labels, and copies images to `images/`.
+
+**Config options** (`config.py`):
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `SAMPLE_SIZE` | `1000` | Images to load from ImageNet-A |
+| `IMAGE_FOLDER` | `images/` | Where images are copied to |
 
 ---
 
-## Generated Files
+### Step 2 — Build FAISS index
 
-| Step | File(s) | Description |
-|------|---------|-------------|
-| `coco_downloader.py` | `image_metadata.pkl`, `images/` | Metadata dict + downloaded images |
-| `faiss_clip_indexer` | `vector.index`, `vector.index.paths` | FAISS index + image path mapping |
-| `pipeline.py` | `batch_results.json` | Merged tagging + audit results |
-| `pipeline.py` (audit) | `failure_vector.index`, `success_vector.index` | Failure and success FAISS pools |
-| `pipeline_to_dashboard.py` | `events.json` | Dashboard-ready event records |
-| Dashboard (reviews) | `review_actions.json` | Persistent reviewer action log |
+```bash
+python indexing/faiss_clip_indexer.py
+```
+
+Generates CLIP embeddings for all images in `image_metadata.pkl` and builds a FAISS flat inner-product index. Saves `vector.index` and `vector.index.paths`.
+
+---
+
+### Step 3 — Run the interpretability pipeline
+
+```bash
+python pipeline.py
+```
+
+For each image:
+- Extracts CLIP signals (confidence, entropy, neighbourhood purity)
+- Applies ground-truth failure definition (GT label not in CLIP top-5)
+- Runs geometry analysis (OOD vs BOUNDARY classification)
+- Generates remediation recommendations
+
+Writes `batch_results.json`. At the end prints a summary:
+
+```
+[Pipeline] Done. 1000 records written to 'batch_results.json'.
+  Failures: 589 / 1000 (58.9%)
+```
+
+**Config options** (`config.py`):
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `QUERY_SIZE` | `1000` | Images to process per run |
+| `OOD_DISTANCE_THRESHOLD` | `0.50` | Mean neighbour distance above which → OOD |
+| `BOUNDARY_DISTANCE_THRESHOLD` | `0.30` | Neighbourhood purity below which → BOUNDARY |
+| `GEOMETRY_K_NEIGHBOURS` | `20` | Neighbours used for geometry classification |
+
+---
+
+### Step 4 — Build probe bank and run entanglement analysis
+
+```bash
+python -m interpretability.probing --batch batch_results.json
+```
+
+This single command does two things:
+
+**Probe bank** — trains 5-fold cross-validated logistic regression probes on CLIP's internal layer activations for each ViT layer (0–11). Uses PCA (50 components) for dimensionality reduction and balanced class sampling. Saves `probe_bank.pkl`.
+
+**Entanglement analysis** — computes cross-layer representational similarity (cosine similarity between adjacent layer mean activations) and correlates with probe accuracy, extending Madasu et al. (2024). Saves `entanglement_scores.json`.
+
+Expected output:
+
+```
+[Probing] Dataset: 589 failures, 411 successes. Total: 1000.
+Layer  0: test_acc=0.534 ± 0.031
+Layer  2: test_acc=0.631 ± 0.024
+...
+Layer 10: test_acc=0.709 ± 0.019
+[Entanglement] Probing correlation: Negative correlation (r=-0.61, p=0.047)
+[Probing] Entanglement scores saved to 'entanglement_scores.json'.
+```
+
+> **If you need to rebuild**: `rm probe_bank.pkl` then re-run the command above.
+
+**Config options** (`config.py`):
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `PROBE_LAYERS` | `[0..11]` | Which ViT layers to probe |
+| `PROBE_MIN_SAMPLES` | `20` | Minimum samples to train a probe |
+| `ENTANGLEMENT_MAX_IMAGES` | `200` | Images sampled for activation extraction |
+
+---
+
+### Step 5 — Convert to dashboard format
+
+```bash
+python pipeline_to_dashboard.py batch_results.json -o events.json --metadata image_metadata.pkl
+```
+
+Converts `batch_results.json` into the Pydantic-validated Event schema the dashboard expects. All decision logic is deterministic — no LLM calls at this stage.
+
+---
+
+### Step 6 — Launch the dashboard
+
+```bash
+streamlit run dashboard/app.py
+```
+
+Opens at `http://localhost:8501`. The dashboard loads `batch_results.json` and `events.json` automatically.
+
+Images are rendered directly from the local filesystem via base64 encoding — no static serving configuration needed. Make sure `images/` exists in your project root.
+
+---
+
+## Dashboard Views
+
+| Tab | What It Shows |
+|-----|---------------|
+| **Overview** | Plain-English summary: failure rate, key findings, layer accuracy chart, failure type breakdown |
+| **Failure Review** | Browsable queue of all misclassified images — what CLIP predicted vs. ground truth, failure type, remediation steps |
+| **Failure Library** | Failures grouped by tag type with severity distribution |
+| **Analytics** | Failure mode breakdown, CLIP signal distributions, layer-wise probe accuracy chart, entanglement panel |
+| **Audit Log** | Reviewer action log, exportable as CSV |
+
 
 ---
 
@@ -128,94 +214,79 @@ uvicorn api:app --host 0.0.0.0 --port 8000
 
 ```
 swegp/
-├── config.py                    # Central config (thresholds, paths, model names)
-├── schemas.py                   # Data models and failure mode taxonomy
-├── coco_downloader.py           # Downloads COCO-2017 dataset via FiftyOne
-├── pipeline.py                  # Coordinator: runs tag + audit concurrently
-├── pipeline_tag.py              # RAG tagging pipeline (CLIP + FAISS + Groq LLM)
-├── pipeline_audit.py            # Failure audit pipeline (CLIP + SAM + DINO + Groq LLM)
-├── pipeline_to_dashboard.py     # Converts batch_results.json → events.json
-├── api.py                       # FastAPI server for online diagnosis
-├── .env.example                 # API key template
+├── config.py                        # Central config (thresholds, paths, model names)
+├── schemas.py                       # Data models and failure mode taxonomy (v2.0)
+├── imagenet_a_loader.py             # Downloads ImageNet-A, builds image_metadata.pkl
+├── pipeline.py                      # Coordinator: runs interpretability pipeline
+├── pipeline_audit.py                # Per-image: signals → geometry → remediation
+├── pipeline_to_dashboard.py         # Converts batch_results.json → events.json
+├── requirements.txt
 │
 ├── indexing/
-│   ├── faiss_clip_indexer.py    # CLIP embeddings + FAISS index creation
-│   └── retrieval.py             # Image-to-image similarity search
+│   ├── faiss_clip_indexer.py        # CLIP embeddings + FAISS index creation
+│   └── retrieval.py                 # Image-to-image similarity search
 │
 ├── inference/
-│   ├── llm_client.py            # Groq LLM interface (OpenAI-compatible)
-│   └── model_runner.py          # Signal extraction: CLIP, SAM, GroundingDINO
+│   └── model_runner.py              # CLIP signal extraction (GT-grounded failure)
+│
+├── interpretability/
+│   ├── probing.py                   # Layer-wise probing + probe bank training
+│   ├── geometry.py                  # OOD vs BOUNDARY geometry classification
+│   ├── remediation.py               # Rule-based remediation + RAG history
+│   └── entanglement.py              # Cross-layer similarity + probing correlation
 │
 ├── stores/
-│   ├── tag_history_store.py     # Cache of previously tagged images
-│   └── failure_history_store.py # Dual FAISS pools: failure + success
-│
-├── tagging/
-│   └── rag_tagger.py            # RAG pipeline: prompt → LLM → validation
+│   ├── tag_history_store.py         # Cache of previously seen failure embeddings
+│   └── failure_history_store.py     # Dual FAISS pools: failure + success
 │
 ├── dashboard/
-│   ├── app.py                   # Streamlit entry point (6 views)
-│   ├── agent.py                 # 3-stage agent pipeline + failure routing
-│   ├── components/              # UI widgets (grid, detail, analytics, library, audit)
-│   ├── data/                    # Event schema (Pydantic) and EventStore persistence
-│   └── evaluation/              # Metrics, baselines, comparison harness
+│   ├── app.py                       # Streamlit entry point (5 tabs)
+│   ├── components/
+│   │   ├── overview.py              # Plain-English landing page
+│   │   ├── probing_view.py          # Layer probe accuracy chart
+│   │   ├── entanglement_view.py     # Entanglement scores + correlation panel
+│   │   ├── analytics.py             # Analytics tab
+│   │   ├── detail_page.py           # Single event detail view
+│   │   ├── grid_view.py             # Event grid / failure review queue
+│   │   ├── failure_library.py       # Failures grouped by tag
+│   │   └── audit_log.py             # Reviewer action log
+│   ├── data/
+│   │   ├── schemas.py               # Pydantic Event schema
+│   │   └── store.py                 # EventStore persistence
+│   └── evaluation/                  # Metrics, baselines, comparison harness
 │
-└── tests/                       # pytest suite
-    ├── test_model_runner.py
-    ├── test_rag_tagger.py
-    ├── test_failure_history_store.py
-    └── test_evaluation.py
+└── tests/
+    ├── test_evaluation.py
+    └── test_failure_history_store.py
 ```
 
 ---
 
-## Configuration
-
-Key settings in [`config.py`](config.py):
+## Configuration Reference
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `SAMPLE_SIZE` | `1000` | Images to download and index |
-| `QUERY_SIZE` | `100` | Images to process per pipeline run |
+| `SAMPLE_SIZE` | `1000` | Images loaded from ImageNet-A |
+| `QUERY_SIZE` | `1000` | Images processed per pipeline run |
 | `MODEL_NAME` | `clip-ViT-B-32` | CLIP model variant |
-| `TOP_K` | `3` | Neighbours retrieved per query |
-| `THRESHOLD` | `0.70` | Min similarity to trigger LLM tagging |
-| `TAG_HISTORY_THRESHOLD` | `0.80` | Min similarity to reuse a cached tag |
-| `LLM_MODEL_NAME` | `llama-3.3-70b-versatile` | Groq model name |
-| `FAILURE_CONFIDENCE_THRESHOLD` | `0.50` | Score below this → failure candidate |
-| `KNOWN_FAILURE_THRESHOLD` | `0.85` | FAISS sim for auto-tag in Stage 1 |
-| `SEVERITY_ESCALATION_THRESHOLD` | `0.70` | Severity above this escalates to human review |
-| `SAM_CHECKPOINT` | `sam_vit_h_4b8939.pth` | SAM model checkpoint path |
-| `DINO_CHECKPOINT_PATH` | `groundingdino_swint_ogc.pth` | GroundingDINO checkpoint path |
-| `DINO_BOX_THRESHOLD` | `0.3` | Detection confidence threshold |
-| `DINO_TEXT_THRESHOLD` | `0.25` | Text-grounding confidence threshold |
+| `FAILURE_CONFIDENCE_THRESHOLD` | `0.50` | Heuristic fallback (GT label used when available) |
+| `CLIP_HIGH_ENTROPY_THRESHOLD` | `2.1` | Entropy above this → failure candidate |
+| `PROBE_LAYERS` | `[0..11]` | ViT layers to probe |
+| `OOD_DISTANCE_THRESHOLD` | `0.50` | Mean neighbour distance → OOD |
+| `BOUNDARY_DISTANCE_THRESHOLD` | `0.30` | Neighbourhood purity threshold → BOUNDARY |
+| `GEOMETRY_K_NEIGHBOURS` | `20` | K for neighbourhood analysis |
+| `EARLY_LAYER_THRESHOLD` | `3` | Layers 0–3 considered early (low-level) |
+| `LATE_LAYER_THRESHOLD` | `9` | Layers 9+ considered late (semantic) |
+| `ENTANGLEMENT_MAX_IMAGES` | `200` | Images for activation extraction |
 | `IMAGE_FOLDER` | `images/` | Source images directory |
 | `BATCH_OUTPUT_PATH` | `batch_results.json` | Pipeline output path |
 
 ---
 
-## Pipeline Decision Flow
+## References
 
-### Concurrent execution (`python pipeline.py`)
+**Dataset**: Hendrycks et al. (2021). *Natural Adversarial Examples*. CVPR 2021. [arXiv:1907.07174](https://arxiv.org/abs/1907.07174)
 
-`pipeline.py` loads shared artefacts (CLIP model, FAISS index, metadata) once, then runs the tagging and audit pipelines in parallel via `ThreadPoolExecutor`. Results are merged by image path into a single `batch_results.json`.
+**Entanglement analysis**: Madasu et al. (2024). *Quantifying and Enabling the Interpretability of CLIP-like Models*. [arXiv:2409.06579](https://arxiv.org/abs/2409.06579)
 
-### Tagging pipeline (`pipeline_tag.py`)
-
-For each image:
-
-1. **History check** — if a previously-tagged similar image exists (similarity ≥ `TAG_HISTORY_THRESHOLD`), inherit its tags
-2. **FAISS retrieval** — fetch top-K nearest neighbours
-3. **LLM tagging** — if top neighbour similarity ≥ `THRESHOLD`, call Groq with retrieved context to propose tags
-4. **Low similarity** — store neighbours only; flag for human review
-
-### Failure audit pipeline (`pipeline_audit.py`)
-
-For each image:
-
-1. **Signal extraction** — CLIP + SAM Tier 1 signals always; Tier 2 (including DINO) computed only for failure candidates
-2. **Failure candidate check** — `clip_confidence < 0.50` OR `sam_iou_score < 0.50`
-3. **Stage 1 (Known Failure)** — vector-index lookup; auto-tag if top failure similarity ≥ `KNOWN_FAILURE_THRESHOLD`
-4. **Stage 2 (RAG Diagnosis)** — retrieve similar failures + contrastive successes; Groq LLM produces causal diagnosis including DINO signal analysis
-5. **Stage 3 (Novel Failure)** — no close neighbours → human review queue
-6. **Severity escalation** — DINO low detection confidence and label agreement amplify severity; if severity > `SEVERITY_ESCALATION_THRESHOLD`, always routes to human review
+**CLIP**: Radford et al. (2021). *Learning Transferable Visual Models From Natural Language Supervision*. ICML 2021.
