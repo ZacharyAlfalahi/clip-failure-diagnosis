@@ -1,6 +1,6 @@
 # Config for coco downloader
 SAMPLE_SIZE = 1000  # images downloaded/indexed for retrieval
-QUERY_SIZE = 100    # images actually processed through pipeline
+QUERY_SIZE = 1000    # images actually processed through pipeline
 MODEL_NAME = "clip-ViT-B-32"
 
 # Pipeline I/O
@@ -56,7 +56,7 @@ DINO_TEXT_PROMPT = "object"
 # Signal extraction parameters
 # ---------------------------------------------------------------------------
 NEIGHBOURHOOD_PURITY_K = 20
-CLIP_TOP_K_CATEGORIES = 3
+CLIP_TOP_K_CATEGORIES = 5  # top-5 for ImageNet-A GT failure definition
 INSTABILITY_NUM_PERTURBATIONS = 5
 INSTABILITY_NOISE_STD = 0.02
 INSTABILITY_K = 10
@@ -74,3 +74,23 @@ SPATIAL_SEMANTIC_THRESHOLD = 0.40  # clip_neighbourhood_purity below → inconsi
 COVERAGE_RATIO_MAX = 10            # sam_mask_count / dino_count ratio above → inconsistent
 SCENE_CONSISTENCY_FAIL_THRESHOLD = 0.67  # score < this → failure candidate
 DINO_CROWDING_COUNT_THRESHOLD = 15      # DINO detection count above → CROWDING_FAILURE
+
+# ---------------------------------------------------------------------------
+# Interpretability config (added for CLIP representation analysis)
+# ---------------------------------------------------------------------------
+PROBE_LAYERS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+PROBE_TEST_SIZE = 0.2
+PROBE_MIN_SAMPLES = 20
+PROBE_BANK_PATH = "probe_bank.pkl"
+REMEDIATION_HISTORY_PATH = "remediation_history.pkl"
+REMEDIATION_HISTORY_THRESHOLD = 0.80
+EARLY_LAYER_THRESHOLD = 3     # layers 0-3 = early (low-level features)
+LATE_LAYER_THRESHOLD = 9      # layers 9+ = late (high-level semantics)
+OOD_DISTANCE_THRESHOLD = 0.50
+BOUNDARY_DISTANCE_THRESHOLD = 0.30
+GEOMETRY_K_NEIGHBOURS = 20
+
+# Entanglement analysis (Madasu et al. 2024 inspired)
+TEXTSPAN_TOP_K = 5
+ASSOCIATION_MIN_MATCH = 3
+ENTANGLEMENT_MAX_IMAGES = 200

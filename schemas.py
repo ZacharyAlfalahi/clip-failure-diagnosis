@@ -1,168 +1,72 @@
-""" Data schemas for the Failure Auditing Pipeline."""
+""" Data schemas for the CLIP Interpretability Failure Analysis Pipeline. v2.0 """
 
 from dataclasses import dataclass, field
-from enum import Enum
 from typing import Optional
 
+SCHEMA_VERSION = "2.0"
 
-# ---------------------------------------------------------------------------
-# Schema version — recorded on every diagnosis for audit traceability
-# ---------------------------------------------------------------------------
-SCHEMA_VERSION = "1.0"
+ZERO_SHOT_CONFUSION = "ZERO_SHOT_CONFUSION"
+FINE_GRAINED_CONFUSION = "FINE_GRAINED_CONFUSION"
+SCALE_MISMATCH = "SCALE_MISMATCH"
+LOW_TEXTURE_REGION = "LOW_TEXTURE_REGION"
+LIGHTING_EXTREME = "LIGHTING_EXTREME"
+OOD_FAILURE = "OOD_FAILURE"
+BOUNDARY_FAILURE = "BOUNDARY_FAILURE"
 
+VALID_TAGS: list[str] = [
+    ZERO_SHOT_CONFUSION, FINE_GRAINED_CONFUSION, SCALE_MISMATCH,
+    LOW_TEXTURE_REGION, LIGHTING_EXTREME, OOD_FAILURE, BOUNDARY_FAILURE,
+]
 
-# ---------------------------------------------------------------------------
-# Failure mode taxonomy
-# ---------------------------------------------------------------------------
-
-class FailureModeTag(str, Enum):
-    """ Controlled vocabulary of failure mode tags.
-
-    Design principle: every tag must be diagnosable from model signal data
-    alone without subjective interpretation. Eight tags, zero overlap.
-    """
-
-    ZERO_SHOT_CONFUSION = "ZERO_SHOT_CONFUSION"
-    BOUNDARY_AMBIGUITY = "BOUNDARY_AMBIGUITY"
-    FINE_GRAINED_CONFUSION = "FINE_GRAINED_CONFUSION"
-    OCCLUSION_FAILURE = "OCCLUSION_FAILURE"
-    SCALE_MISMATCH = "SCALE_MISMATCH"
-    LOW_TEXTURE_REGION = "LOW_TEXTURE_REGION"
-    LIGHTING_EXTREME = "LIGHTING_EXTREME"
-    CROWDING_FAILURE = "CROWDING_FAILURE"
-
+class FailureModeTag:
     @classmethod
     def values(cls) -> list[str]:
-        return [t.value for t in cls]
+        return VALID_TAGS
 
-
-# Backward compatibility alias
 AllowedTag = FailureModeTag
 
-
-# Tag metadata for prompt construction and dashboard display
 FAILURE_TAG_DEFINITIONS: dict[str, dict] = {
-    "ZERO_SHOT_CONFUSION": {
-        "class": "Distribution",
-        "models": ["CLIP", "DINO"],
-        "definition": (
-            "Image falls outside the training distribution; all models "
-            "show low confidence and high entropy, indicating the input "
-            "is unrecognised by all encoders."
-        ),
-    },
-    "BOUNDARY_AMBIGUITY": {
-        "class": "Boundary",
-        "models": ["SAM"],
-        "definition": (
-            "Ambiguous or low-contrast edges prevent SAM from producing "
-            "stable masks; mask boundary pixel ratio is high relative to "
-            "mask area."
-        ),
-    },
-    "FINE_GRAINED_CONFUSION": {
-        "class": "Semantic",
-        "models": ["CLIP"],
-        "definition": (
-            "Image contains visually similar subcategories; CLIP embedding "
-            "sits in a low-purity neighbourhood shared by multiple "
-            "fine-grained classes."
-        ),
-    },
-    "OCCLUSION_FAILURE": {
-        "class": "Structural",
-        "models": ["SAM"],
-        "definition": (
-            "Significant object occlusion causes mask fragmentation in SAM."
-        ),
-    },
-    "SCALE_MISMATCH": {
-        "class": "Structural",
-        "models": ["CLIP", "SAM"],
-        "definition": (
-            "Model performance degrades on objects that are very small or "
-            "very large relative to the image; confidence drops with "
-            "extreme object scales."
-        ),
-    },
-    "LOW_TEXTURE_REGION": {
-        "class": "Surface",
-        "models": ["CLIP", "SAM", "DINO"],
-        "definition": (
-            "Low-texture surfaces (smooth walls, sky, uniform backgrounds) "
-            "reduce all model confidence because visual features are absent."
-        ),
-    },
-    "LIGHTING_EXTREME": {
-        "class": "Environmental",
-        "models": ["CLIP", "SAM"],
-        "definition": (
-            "Extreme over- or under-exposure degrades feature extraction in "
-            "CLIP and prevents SAM from detecting stable boundaries."
-        ),
-    },
-    "CROWDING_FAILURE": {
-        "class": "Structural",
-        "models": ["DINO"],
-        "definition": (
-            "Dense scenes with too many objects cause GroundingDINO detection "
-            "overload; fires when dino_detection_count exceeds "
-            "DINO_CROWDING_COUNT_THRESHOLD."
-        ),
-    },
+    ZERO_SHOT_CONFUSION: {"class": "Distribution", "models": ["CLIP"],
+        "definition": "Image falls outside training distribution; CLIP shows low confidence and high entropy."},
+    FINE_GRAINED_CONFUSION: {"class": "Semantic", "models": ["CLIP"],
+        "definition": "CLIP embedding sits in a low-purity neighbourhood shared by multiple fine-grained classes."},
+    SCALE_MISMATCH: {"class": "Structural", "models": ["CLIP"],
+        "definition": "Confidence drops with extreme object scales relative to image size."},
+    LOW_TEXTURE_REGION: {"class": "Surface", "models": ["CLIP"],
+        "definition": "Low-texture surfaces reduce CLIP confidence because visual features are absent."},
+    LIGHTING_EXTREME: {"class": "Environmental", "models": ["CLIP"],
+        "definition": "Extreme over- or under-exposure degrades CLIP feature extraction."},
+    OOD_FAILURE: {"class": "Distribution", "models": ["CLIP"],
+        "definition": "Image lies in a sparse, low-density region of CLIP embedding space. Geometry confirms OOD."},
+    BOUNDARY_FAILURE: {"class": "Semantic", "models": ["CLIP"],
+        "definition": "Image sits near decision boundary between classes. Geometry shows low neighbourhood purity."},
 }
 
 
-# ---------------------------------------------------------------------------
-# Model confidence signals
-# ---------------------------------------------------------------------------
-
 @dataclass
 class ModelSignals:
-    """ Extracted confidence signals from CLIP, SAM, and GroundingDINO.
-
-    Tier 1 fields are always populated. Tier 2 fields (Optional) are only
-    computed for failure candidates to keep runtime under budget.
-    """
-
-    # Tier 1 — CLIP
     clip_confidence: float = 0.0
     clip_entropy: float = 0.0
     clip_neighbourhood_purity: float = 0.0
-
-    # Tier 1 — SAM
-    sam_iou_score: float = 0.0
-    sam_stability_score: float = 0.0
-
-    # Tier 1 — CLIP (derived booleans)
     clip_margin: float = 0.0
     zero_shot_fail: bool = False
     clip_entropy_fail: bool = False
     clip_margin_fail: bool = False
-
-    # Tier 1 — SAM (derived)
-    sam_boundary_ambiguity: float = 0.0
-    no_mask_fail: bool = False
-
-    # Tier 1 — GroundingDINO (set inside Tier-2 block when DINO runs)
-    low_detection_confidence: bool = False
-
-    # Cross-model consistency
+    scene_consistency_score: float = 0.0
     spatial_semantic_consistency: float = 0.0
     spatial_semantic_inconsistent: bool = False
-    coverage_detection_consistency: float = 0.0
-    coverage_detection_inconsistent: bool = False
-    structure_embedding_inconsistent: bool = False
-    scene_consistency_score: float = 0.0
-
-    # Tier 2 — CLIP (only for failure candidates)
     clip_retrieval_instability: Optional[float] = None
-
-    # Tier 2 — SAM (only for failure candidates)
-    sam_prompt_sensitivity: Optional[float] = None
+    # Legacy fields kept as None for dashboard compatibility
+    sam_iou_score: Optional[float] = None
+    sam_stability_score: Optional[float] = None
+    sam_boundary_ambiguity: Optional[float] = None
+    no_mask_fail: Optional[bool] = None
+    low_detection_confidence: Optional[bool] = None
+    coverage_detection_consistency: Optional[float] = None
+    coverage_detection_inconsistent: Optional[bool] = None
+    structure_embedding_inconsistent: Optional[bool] = None
     sam_fragmentation_index: Optional[float] = None
-
-    # Tier 2 — GroundingDINO (only for failure candidates)
+    sam_prompt_sensitivity: Optional[float] = None
     dino_detection_confidence: Optional[float] = None
     dino_detection_count: Optional[int] = None
     dino_box_entropy: Optional[float] = None
@@ -170,196 +74,140 @@ class ModelSignals:
     dino_clip_label_agreement: Optional[float] = None
 
     def to_dict(self) -> dict:
-        """ Convert to dict, omitting None Tier 2 fields."""
-        d = {}
-        for k, v in self.__dict__.items():
-            if v is not None:
-                d[k] = v
-        return d
+        return {k: v for k, v in self.__dict__.items() if v is not None}
 
 
 @dataclass
 class CrossModelDisagreement:
-    """ Tri-model scene consistency matrix (CLIP, SAM, DINO)."""
-
     scene_consistency_score: float = 0.0
     all_model_consensus: bool = False
 
     def to_dict(self) -> dict:
-        return {
-            "scene_consistency_score": self.scene_consistency_score,
-            "all_model_consensus": self.all_model_consensus,
-        }
+        return {"scene_consistency_score": self.scene_consistency_score,
+                "all_model_consensus": self.all_model_consensus}
 
 
 @dataclass
 class SignalExtractionResult:
-    """ Complete output of model_runner signal extraction."""
-
     signals: ModelSignals
     disagreement: CrossModelDisagreement
     is_failure_candidate: bool = False
+    img_embedding: Optional[object] = None
+    clip_top_categories: list = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return {"signals": self.signals.to_dict(),
+                "disagreement": self.disagreement.to_dict(),
+                "is_failure_candidate": self.is_failure_candidate}
+
+
+@dataclass
+class InterpretabilityResult:
+    failure_layer: Optional[int] = None
+    failure_layer_accuracy: Optional[float] = None
+    layer_accuracies: dict = field(default_factory=dict)
+    geometry_failure_type: str = "UNKNOWN"
+    geometry_summary: str = ""
+    neighbourhood_purity: float = 0.0
+    mean_neighbour_distance: float = 0.0
+    local_density: float = 0.0
+    top_neighbour_labels: list = field(default_factory=list)
+    remediation_summary: str = ""
+    remediation_steps: list = field(default_factory=list)
+    remediation_grounded_in_history: bool = False
 
     def to_dict(self) -> dict:
         return {
-            "signals": self.signals.to_dict(),
-            "disagreement": self.disagreement.to_dict(),
-            "is_failure_candidate": self.is_failure_candidate,
+            "failure_layer": self.failure_layer,
+            "failure_layer_accuracy": self.failure_layer_accuracy,
+            "layer_accuracies": self.layer_accuracies,
+            "geometry_failure_type": self.geometry_failure_type,
+            "geometry_summary": self.geometry_summary,
+            "neighbourhood_purity": round(self.neighbourhood_purity, 4),
+            "mean_neighbour_distance": round(self.mean_neighbour_distance, 4),
+            "local_density": round(self.local_density, 4),
+            "top_neighbour_labels": self.top_neighbour_labels,
+            "remediation_summary": self.remediation_summary,
+            "remediation_steps": self.remediation_steps,
+            "remediation_grounded_in_history": self.remediation_grounded_in_history,
         }
 
 
 @dataclass
 class AuditResult:
-    """ Full audit record for a single image."""
-
     image_path: str
     signal_extraction: SignalExtractionResult
+    interpretability: Optional[InterpretabilityResult] = None
     tagging_result: Optional["TaggingResult"] = None
-    agent_diagnosis: Optional["TaggingResult"] = None
 
     def to_dict(self) -> dict:
         return {
             "image_path": self.image_path,
             "signal_extraction": self.signal_extraction.to_dict(),
+            "interpretability": self.interpretability.to_dict() if self.interpretability else None,
             "tagging_result": self.tagging_result.to_dict() if self.tagging_result else None,
-            "agent_diagnosis": self.agent_diagnosis.to_dict() if self.agent_diagnosis else None,
         }
 
 
-# ---------------------------------------------------------------------------
-# Event summary (extended with optional model signals for prompt construction)
-# ---------------------------------------------------------------------------
-
 @dataclass
 class EventSummary:
-    """ Flattened representation of an image event for prompt construction."""
-
     image_id: int
     image_path: str
-    captions: list[str]
-    detected_objects: list[str]
+    captions: list
+    detected_objects: list
     detection_count: int
     width: int
     height: int
     model_signals: Optional[ModelSignals] = None
     disagreement: Optional[CrossModelDisagreement] = None
+    interpretability: Optional[InterpretabilityResult] = None
 
     @classmethod
     def from_image_data(cls, image_id: int, data: dict) -> "EventSummary":
-        """ Build from the image_data dict returned by retrieval.py."""
         detections = data.get("detections", [])
         labels = [d["label"] for d in detections]
         metadata = data.get("metadata", {})
         return cls(
-            image_id=image_id,
-            image_path=data.get("image_path", ""),
+            image_id=image_id, image_path=data.get("image_path", ""),
             captions=data.get("captions", []),
             detected_objects=list(set(labels)),
             detection_count=len(detections),
-            width=metadata.get("width", 0),
-            height=metadata.get("height", 0),
+            width=metadata.get("width", 0), height=metadata.get("height", 0),
         )
 
     def to_prompt_block(self) -> str:
-        """ Format as a text block for inclusion in the LLM prompt.
-
-        Includes model signals and disagreement matrix when available.
-        """
         caps = "; ".join(self.captions[:3]) if self.captions else "none"
         objs = ", ".join(self.detected_objects[:15]) if self.detected_objects else "none"
-        parts = [
-            f"[ID={self.image_id}]",
-            f"Captions: {caps}",
-            f"Objects ({self.detection_count}): {objs}",
-            f"Size: {self.width}x{self.height}",
-        ]
-
+        parts = [f"[ID={self.image_id}]", f"Captions: {caps}",
+                 f"Objects ({self.detection_count}): {objs}",
+                 f"Size: {self.width}x{self.height}"]
         if self.model_signals is not None:
             s = self.model_signals
-            parts.append(
-                f"CLIP: confidence={s.clip_confidence:.3f}, "
-                f"entropy={s.clip_entropy:.3f}, "
-                f"neighbourhood_purity={s.clip_neighbourhood_purity:.3f}"
-            )
-            parts.append(
-                f"SAM: iou={s.sam_iou_score:.3f}, "
-                f"stability={s.sam_stability_score:.3f}"
-            )
-            # Tier 2 signals (only if computed)
-            tier2 = []
-            if s.clip_retrieval_instability is not None:
-                tier2.append(f"retrieval_instability={s.clip_retrieval_instability:.3f}")
-            if s.sam_prompt_sensitivity is not None:
-                tier2.append(f"prompt_sensitivity={s.sam_prompt_sensitivity:.3f}")
-            if s.sam_fragmentation_index is not None:
-                tier2.append(f"fragmentation={s.sam_fragmentation_index:.3f}")
-            if tier2:
-                parts.append(f"Tier2: {', '.join(tier2)}")
-
-            # DINO signals (Tier 2, only if computed)
-            dino = []
-            if s.dino_detection_confidence is not None:
-                dino.append(f"det_conf={s.dino_detection_confidence:.3f}")
-            if s.dino_detection_count is not None:
-                dino.append(f"det_count={s.dino_detection_count}")
-            if s.dino_box_entropy is not None:
-                dino.append(f"box_entropy={s.dino_box_entropy:.3f}")
-            if s.dino_localization_stability is not None:
-                dino.append(f"loc_stability={s.dino_localization_stability:.3f}")
-            if s.dino_clip_label_agreement is not None:
-                dino.append(f"label_agreement={s.dino_clip_label_agreement:.3f}")
-            if dino:
-                parts.append(f"DINO: {', '.join(dino)}")
-
-        if self.disagreement is not None:
-            d = self.disagreement
-            parts.append(
-                f"Disagreement: scene_consistency={d.scene_consistency_score:.3f}, "
-                f"consensus={d.all_model_consensus}"
-            )
-
+            parts.append(f"CLIP: confidence={s.clip_confidence:.3f}, "
+                         f"entropy={s.clip_entropy:.3f}, "
+                         f"neighbourhood_purity={s.clip_neighbourhood_purity:.3f}")
+        if self.interpretability is not None:
+            i = self.interpretability
+            parts.append(f"Geometry: {i.geometry_failure_type}, failure_layer={i.failure_layer}")
         return " | ".join(parts)
 
 
-# ---------------------------------------------------------------------------
-# Retrieval neighbour
-# ---------------------------------------------------------------------------
-
 @dataclass
 class NeighbourInfo:
-    """ A retrieved neighbour event with its similarity score."""
-
     event: EventSummary
     similarity_score: float
 
 
-# ---------------------------------------------------------------------------
-# Tagging / diagnosis result
-# ---------------------------------------------------------------------------
-
 @dataclass
 class TaggingResult:
-    """ Validated output of the failure diagnosis pipeline.
-
-    Backward-compatible: contrastive_ids, schema_version, and severity
-    default to empty/zero so existing code that constructs TaggingResult
-    with only (tags, evidence_ids, summary) continues to work.
-    """
-
-    tags: list[str]
-    evidence_ids: list[int]
+    tags: list
+    evidence_ids: list
     summary: str
-    contrastive_ids: list[int] = field(default_factory=list)
+    contrastive_ids: list = field(default_factory=list)
     schema_version: str = SCHEMA_VERSION
     severity: float = 0.0
 
     def to_dict(self) -> dict:
-        """ Convert to a plain dictionary for JSON serialisation."""
-        return {
-            "tags": self.tags,
-            "evidence_ids": self.evidence_ids,
-            "summary": self.summary,
-            "contrastive_ids": self.contrastive_ids,
-            "schema_version": self.schema_version,
-            "severity": self.severity,
-        }
+        return {"tags": self.tags, "evidence_ids": self.evidence_ids,
+                "summary": self.summary, "contrastive_ids": self.contrastive_ids,
+                "schema_version": self.schema_version, "severity": self.severity}
