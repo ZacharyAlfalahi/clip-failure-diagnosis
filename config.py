@@ -1,6 +1,6 @@
-# Config for coco downloader
+# Config for imagenet downloader
 SAMPLE_SIZE = 1000  # images downloaded/indexed for retrieval
-QUERY_SIZE = 20    # images actually processed through pipeline
+QUERY_SIZE = 1000    # images actually processed through pipeline
 MODEL_NAME = "clip-ViT-B-32"
 
 # Pipeline I/O
@@ -37,20 +37,7 @@ SUCCESS_INDEX_PATH = "success_vector.index"
 CONSENSUS_THRESHOLD = 0.70            # all models must exceed this for consensus
 SEVERITY_ESCALATION_THRESHOLD = 0.70  # severity above this escalates to human review
 
-# ---------------------------------------------------------------------------
-# SAM config
-# ---------------------------------------------------------------------------
-SAM_CHECKPOINT = "sam_vit_h_4b8939.pth"
-SAM_MODEL_TYPE = "vit_h"
 
-# ---------------------------------------------------------------------------
-# GroundingDINO config
-# ---------------------------------------------------------------------------
-DINO_CONFIG_PATH = "groundingdino/config/GroundingDINO_SwinT_OGC.py"
-DINO_CHECKPOINT_PATH = "groundingdino_swint_ogc.pth"
-DINO_BOX_THRESHOLD = 0.3
-DINO_TEXT_THRESHOLD = 0.25
-DINO_TEXT_PROMPT = "object"
 
 # ---------------------------------------------------------------------------
 # Signal extraction parameters

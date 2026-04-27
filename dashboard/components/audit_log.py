@@ -11,8 +11,7 @@ from dashboard.data.schemas import ReviewAction
 def render_audit_log(actions: list[ReviewAction]):
     """Render the audit trail as a styled table."""
     st.markdown(
-        f'<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:24px;">'
-        f'<span class="section-title" style="margin-bottom:0;">Audit Log</span>'
+        f'<div style="text-align:right;margin-bottom:16px;">'
         f'<span style="font-family:{Typography.MONO_FAMILY};font-size:12px;color:{Colors.text_tertiary()};">{len(actions)} actions</span>'
         f'</div>',
         unsafe_allow_html=True,

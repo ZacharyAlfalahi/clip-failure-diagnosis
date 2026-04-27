@@ -15,6 +15,9 @@ class Features(BaseModel):
     avg_object_area: float
     scene_density: float
     unique_categories: list[str]
+    # ImageNet-A fields
+    ground_truth_label: Optional[str] = None
+    clip_top_predictions: Optional[list[str]] = None
 
 
 class TagProposal(BaseModel):
@@ -226,6 +229,15 @@ class Event(BaseModel):
     model_signals: Optional[ModelSignalsModel] = None
     cross_model_disagreement: Optional[CrossModelDisagreementModel] = None
     failure_diagnosis: Optional[FailureDiagnosis] = None
+
+    # Interpretability pipeline output (Layer 1)
+    interp_data: Optional[dict] = None
+    is_failure: Optional[bool] = None
+    agent_route: Optional[str] = None
+    agent_severity: Optional[float] = None
+    ground_truth_label_display: Optional[str] = None
+
+    model_config = {"populate_by_name": True, "extra": "allow"}
 
     @field_validator("annotation_state")
     @classmethod
