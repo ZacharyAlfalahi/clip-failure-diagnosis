@@ -298,4 +298,4 @@ if __name__ == "__main__":
         pickle.dump(image_data, f)
 
     print(f"[ImageNet-A] Copied {copied} images to '{IMAGES_DIR}'.")
-    print("[ImageNet-A] Ready. Run: python pipeline.py")
+    print("[ImageNet-A] Ready. Run: python -m indexing.faiss_clip_indexer")

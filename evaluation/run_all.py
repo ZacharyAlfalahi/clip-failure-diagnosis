@@ -760,6 +760,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--skip-distribution", action="store_true")
     parser.add_argument("--skip-sensitivity", action="store_true")
     parser.add_argument("--skip-agent", action="store_true", help="Skip agent pipeline evaluation")
+    parser.add_argument("--skip-performance", action="store_true", help="Skip performance evaluation")
     parser.add_argument("--reviews", default="", help="Path to review_actions.json (for Layer E kappa)")
     args = parser.parse_args(argv)
 
@@ -813,6 +814,14 @@ def main(argv: list[str] | None = None) -> None:
     else:
         print("[Evaluation] Skipping agent pipeline evaluation.")
         results["agent"] = None
+
+    # 6. Performance evaluation
+    if not args.skip_performance:
+        _section("Performance Evaluation")
+        results["performance"], console_outputs["performance"] = _run_module("performance", common_argv)
+    else:
+        print("[Evaluation] Skipping performance evaluation.")
+        results["performance"] = None
 
     elapsed = time.time() - t0
 

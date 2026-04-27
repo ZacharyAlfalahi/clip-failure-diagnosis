@@ -179,3 +179,4 @@ if __name__ == "__main__":
     model = load_clip_model()
     embeddings, image_paths = generate_clip_embeddings(data_dict, model)
     index = create_faiss_index(data_dict, embeddings, index_path)
+    print("[Indexer] Ready. Run: python pipeline.py")

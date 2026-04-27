@@ -90,11 +90,6 @@ pip install -r requirements.txt
 
 No GPU required. All components run on CPU.
 
-> **Always run pipeline commands via `python -m` to use the project virtualenv:**
-> ```bash
-> python -m pytest tests/test_pipeline.py -v
-> python -m interpretability.probing --batch batch_results.json
-> ```
 
 ### 2. Install Ollama (optional but recommended)
 
