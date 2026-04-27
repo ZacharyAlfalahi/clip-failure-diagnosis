@@ -1,4 +1,4 @@
-# A Retrieval-Augmented Framework for Causal Failure Diagnosis in Vision Foundation Models
+# A Retrieval-Augmented Framework for Structured Failure Diagnosis in Vision Foundation Models
 
 A system for detecting, diagnosing, and explaining CLIP misclassification failures. Combines two complementary layers: **representation-level interpretability** that explains *why* CLIP fails on individual images, and an **agentic routing pipeline** that decides *what to do* about each failure.
 
