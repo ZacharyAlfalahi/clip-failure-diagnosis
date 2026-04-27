@@ -1,3 +1,4 @@
+import functools
 """ Design tokens and configuration constants.
 
 Visual language: clean light mode with deep navy accent.
@@ -149,11 +150,9 @@ def get_pipeline_thresholds() -> dict:
     exact gates the practitioner is operating against."""
     import config as root_config
     return {
-        "Retrieval (LLM route)": root_config.THRESHOLD,
-        "Tag history inheritance": root_config.TAG_HISTORY_THRESHOLD,
         "Known failure cluster": root_config.KNOWN_FAILURE_THRESHOLD,
-        "Novelty cutoff": root_config.NOVELTY_THRESHOLD,
-        "Consensus": root_config.CONSENSUS_THRESHOLD,
+        "OOD distance": root_config.OOD_DISTANCE_THRESHOLD,
+        "Boundary purity": root_config.BOUNDARY_DISTANCE_THRESHOLD,
         "Severity escalation": root_config.SEVERITY_ESCALATION_THRESHOLD,
         "Failure confidence": root_config.FAILURE_CONFIDENCE_THRESHOLD,
     }
@@ -177,12 +176,11 @@ def coco_image_url(coco_image_id: int) -> str:
     return f"http://images.cocodataset.org/train2017/{coco_image_id:012d}.jpg"
 
 
+@functools.lru_cache(maxsize=512)
 def local_image_url(image_path: str) -> str:
     """Convert a local filesystem path to a base64 data URI.
 
-    This avoids all static-serving complexity — the image is embedded
-    directly in the HTML and works regardless of how Streamlit is run.
-    Falls back to a placeholder if the file is missing.
+    Cached so repeated opens of the same image are instant.
     """
     import base64, os
     from pathlib import Path

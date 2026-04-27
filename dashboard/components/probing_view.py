@@ -50,7 +50,7 @@ def render_probing_chart(layer_accuracies: dict[int, float], failure_layer: int 
             "Representation breaks down at this depth."
         )
     else:
-        st.caption("No failure layer localised — probing was inconclusive for this image.")
+        st.caption("No failure layer localised. Probing was inconclusive for this image.")
 
 
 def _geometry_badge(failure_type: str) -> str:
@@ -166,7 +166,7 @@ def render_interpretability_section(event) -> None:
         labels_str = ", ".join(top_labels)
         st.markdown(
             f'<div style="margin-top:8px;font-size:11px;color:{Colors.text_tertiary()};">'
-            f"Nearest neighbours: <b>{labels_str}</b> — density={density:.2f}"
+            f"Nearest neighbours: <b>{labels_str}</b>. Density: {density:.2f}"
             f"</div>",
             unsafe_allow_html=True,
         )

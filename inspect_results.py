@@ -22,7 +22,7 @@ def main():
     summary = data.get("summary", {})
 
     print(f"\n{'='*55}")
-    print(f"  PRISM — Batch Results Summary")
+    print(f"  Batch Results Summary")
     print(f"{'='*55}")
     print(f"  Total images   : {summary.get('total', len(results))}")
     print(f"  Failures       : {summary.get('failures', '?')}")

@@ -1,4 +1,4 @@
-""" Tag review controls — approve, modify, discard."""
+""" Tag review controls: approve, modify, discard."""
 
 from __future__ import annotations
 

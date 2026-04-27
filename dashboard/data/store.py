@@ -220,10 +220,16 @@ class EventStore:
 
         if filters.get("search"):
             q = filters["search"].lower()
-            events = [e for e in events
-                      if q in e.event_id.lower()
-                      or any(q in t.lower() for t in e.tag_proposal.proposed_tags)
-                      or any(q in c.lower() for c in e.features.unique_categories)]
+            def _matches(e):
+                if q in e.event_id.lower(): return True
+                if any(q in t.lower() for t in e.tag_proposal.proposed_tags): return True
+                if any(q in c.lower() for c in e.features.unique_categories): return True
+                gt = getattr(e.features, "ground_truth_label", "") or ""
+                if q in gt.lower(): return True
+                clip_preds = getattr(e.features, "clip_top_predictions", []) or []
+                if any(q in p.lower() for p in clip_preds): return True
+                return False
+            events = [e for e in events if _matches(e)]
 
         return events
 

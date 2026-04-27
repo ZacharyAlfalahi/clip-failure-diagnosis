@@ -1,24 +1,18 @@
-""" Full event detail page — tailored for ML/QA practitioners.
+""" Full event detail page. interpretability + agentic pipeline.
 
 Sections:
-    1. Header + image
-    2. Tagging stage trace (Quality → Retrieval Route → Tag Trust)
-    3. Failure audit trace (Known Check → RAG Diagnosis → Novel Pool) — conditional
-    4. Proposed tags + LLM summary
-    5. Confidence decomposition
-    6. Tier-1 model signals
-    7. Tier-2 brittleness — conditional
-    8. Tri-model consensus
-    9. Retrieved neighbours (evidence)
-   10. Contrastive successes — conditional
-   11. Agent decision + human review
-   12. Change history
+    1. Header (event ID, annotation state)
+    2. Image
+    3. Interpretability. layer localisation + geometry + remediation
+    4. Failure audit trace (Known / RAG / Novel)
+    5. LLM causal summary + tags
+    6. CLIP confidence signals
+    7. Agent decision + human review
+    8. Change history
 """
 
 from __future__ import annotations
-
 import streamlit as st
-
 import config as root_config
 from dashboard.components.change_history import render_change_history
 from dashboard.components.event_viewer import render_tag_pills
@@ -50,44 +44,26 @@ def render_detail_page(store) -> None:
             st.rerun()
         return
 
-    if st.button("Back to queue", key="back_to_grid"):
+    if st.button("← Back to queue", key="back_to_grid"):
         st.session_state.current_view = "grid"
         st.rerun()
 
     _render_header(event)
-    _render_image(event)
+
+    col_img, col_interp = st.columns([1, 1], gap="large")
+    with col_img:
+        _render_image(event)
+    with col_interp:
+        _render_interpretability(event)
 
     st.markdown('<div class="divider"></div>', unsafe_allow_html=True)
-    _render_tagging_stage_trace(event)
-
-    if event.failure_diagnosis is not None or event.model_signals is not None:
-        st.markdown('<div class="divider"></div>', unsafe_allow_html=True)
-        _render_failure_stage_trace(event)
+    _render_failure_stage_trace(event)
 
     st.markdown('<div class="divider"></div>', unsafe_allow_html=True)
     _render_tags_and_summary(event)
 
     st.markdown('<div class="divider"></div>', unsafe_allow_html=True)
-    _render_confidence_decomposition(event)
-
-    if event.model_signals is not None:
-        st.markdown('<div class="divider"></div>', unsafe_allow_html=True)
-        _render_tier1_signals(event)
-
-        if _has_tier2(event.model_signals):
-            st.markdown('<div class="divider"></div>', unsafe_allow_html=True)
-            _render_tier2_brittleness(event)
-
-    if event.cross_model_disagreement is not None:
-        st.markdown('<div class="divider"></div>', unsafe_allow_html=True)
-        _render_consensus(event)
-
-    st.markdown('<div class="divider"></div>', unsafe_allow_html=True)
-    render_evidence_panel(event, store)
-
-    if event.failure_diagnosis is not None and event.failure_diagnosis.contrastive_ids:
-        st.markdown('<div class="divider"></div>', unsafe_allow_html=True)
-        _render_contrastive_successes(event)
+    _render_clip_signals(event)
 
     st.markdown('<div class="divider"></div>', unsafe_allow_html=True)
     _render_decision_and_review(event, store)
@@ -97,50 +73,215 @@ def render_detail_page(store) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Header + image
+# Header
 # ---------------------------------------------------------------------------
 
 def _render_header(event) -> None:
     state_color, state_dim, state_label = ANNOTATION_STATE_STYLES.get(
-        event.annotation_state, (Colors.text_tertiary(), "rgba(0,0,0,0.04)", event.annotation_state)
+        event.annotation_state,
+        (Colors.text_tertiary(), "rgba(0,0,0,0.04)", event.annotation_state),
     )
     st.markdown(
-        f'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">'
-        f'<div>'
-        f'<span style="font-family:{Typography.HEADING_FAMILY};font-size:28px;font-weight:600;'
+        f'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">'
+        f'<span style="font-family:{Typography.HEADING_FAMILY};font-size:24px;font-weight:600;'
         f'color:{Colors.text_primary()};letter-spacing:-0.02em;">{event.event_id}</span>'
-        f'<span style="font-size:13px;color:{Colors.text_tertiary()};margin-left:12px;">COCO {event.coco_image_id}</span>'
-        f'</div>'
         f'<span class="agent-badge" style="background:{state_dim};color:{state_color};">{state_label}</span>'
         f'</div>',
         unsafe_allow_html=True,
     )
 
 
+# ---------------------------------------------------------------------------
+# Image
+# ---------------------------------------------------------------------------
+
 def _render_image(event) -> None:
     img_url = local_image_url(event.image_path) or coco_image_url(event.coco_image_id)
     st.markdown(
-        f'<div class="image-container" style="max-height:500px;">'
-        f'<img src="{img_url}" style="width:100%;max-height:500px;object-fit:contain;display:block;"'
-        f' onerror="this.parentElement.innerHTML=\'<div style=padding:40px;text-align:center;color:{Colors.text_tertiary()}>Image unavailable</div>\'">'
+        f'<div class="image-container" style="max-height:420px;border-radius:8px;overflow:hidden;">'
+        f'<img src="{img_url}" style="width:100%;max-height:420px;object-fit:contain;display:block;"'
+        f' onerror="this.parentElement.innerHTML=\'<div style=padding:40px;text-align:center;'
+        f'color:{Colors.text_tertiary()}>Image unavailable</div>\'">'
         f'</div>',
         unsafe_allow_html=True,
     )
 
 
-def _section_header(title: str) -> None:
+# ---------------------------------------------------------------------------
+# Interpretability
+# ---------------------------------------------------------------------------
+
+def _section_header(title: str, subtitle: str = "") -> None:
+    sub_html = f'<div style="font-size:11px;color:{Colors.text_tertiary()};margin-top:2px;">{subtitle}</div>' if subtitle else ""
     st.markdown(
         f'<div style="margin-bottom:12px;">'
         f'<span style="font-size:11px;color:{Colors.text_tertiary()};text-transform:uppercase;'
-        f'letter-spacing:0.06em;font-weight:500;">{title}</span></div>',
+        f'letter-spacing:0.06em;font-weight:500;">{title}</span>'
+        f'{sub_html}</div>',
         unsafe_allow_html=True,
     )
 
 
-def _stage_card(title: str, status_color: str, status_label: str, body: str, gate: str | None = None) -> str:
+def _render_interpretability(event) -> None:
+    interp = getattr(event, "interp_data", None)
+
+    if not interp:
+        st.markdown(
+            f'<div style="padding:20px;color:{Colors.text_tertiary()};font-size:12px;">'
+            f'No interpretability data. This image was correctly classified or the probe bank '
+            f'has not been trained yet.</div>',
+            unsafe_allow_html=True,
+        )
+        return
+
+    geo_type = interp.get("geometry_failure_type", "UNKNOWN")
+    failure_layer = interp.get("failure_layer")
+    purity = interp.get("neighbourhood_purity", 0.0)
+    top_labels = interp.get("top_neighbour_labels", [])
+    geo_summary = interp.get("geometry_summary", "")
+    remediation_steps = interp.get("remediation_steps", [])
+
+    geo_colours = {
+        "OOD":      ("#f59e0b", "#fef3c7"),
+        "BOUNDARY": ("#3b82f6", "#dbeafe"),
+        "AMBIGUOUS":("#6b7280", "#f3f4f6"),
+        "UNKNOWN":  ("#6b7280", "#f3f4f6"),
+    }
+    text_col, bg_col = geo_colours.get(geo_type, ("#6b7280", "#f3f4f6"))
+
+    _section_header("Representation Interpretability", "Layer-wise probing · Embedding geometry")
+
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        st.markdown(
+            f'<div style="padding:12px;border-radius:6px;border:1px solid {Colors.border_rest()};">'
+            f'<div style="font-size:10px;color:{Colors.text_tertiary()};margin-bottom:4px;">Failure Type</div>'
+            f'<span style="display:inline-block;padding:3px 10px;border-radius:12px;'
+            f'background:{bg_col};color:{text_col};font-size:12px;font-weight:600;">{geo_type}</span>'
+            f'</div>', unsafe_allow_html=True,
+        )
+    with c2:
+        layer_str = f"Layer {failure_layer}" if failure_layer is not None else "Inconclusive"
+        layer_color = Colors.ACCENT if failure_layer is not None else Colors.text_tertiary()
+        st.markdown(
+            f'<div style="padding:12px;border-radius:6px;border:1px solid {Colors.border_rest()};">'
+            f'<div style="font-size:10px;color:{Colors.text_tertiary()};margin-bottom:4px;">Failure Layer</div>'
+            f'<div style="font-size:18px;font-weight:700;color:{layer_color};">{layer_str}</div>'
+            f'</div>', unsafe_allow_html=True,
+        )
+    with c3:
+        st.markdown(
+            f'<div style="padding:12px;border-radius:6px;border:1px solid {Colors.border_rest()};">'
+            f'<div style="font-size:10px;color:{Colors.text_tertiary()};margin-bottom:4px;">Neighbourhood Purity</div>'
+            f'<div style="font-size:18px;font-weight:700;color:{Colors.text_primary()};">{purity:.2f}</div>'
+            f'</div>', unsafe_allow_html=True,
+        )
+
+    if geo_summary:
+        import re
+        clean = re.sub(r'class \d+,?\s*', '', geo_summary)
+        clean = re.sub(r'\bn0\d{5,}\b,?\s*', '', clean)
+        clean = re.sub(r'\(\s*,\s*\)', '', clean)
+        clean = re.sub(r',\s*\)', ')', clean)
+        clean = re.sub(r'\(\s*\)', '', clean)
+        clean = re.sub(r'  +', ' ', clean).strip()
+        st.markdown(
+            f'<div style="margin-top:10px;padding:10px 14px;border-radius:6px;'
+            f'background:#f8f9fa;border-left:3px solid {text_col};'
+            f'font-size:12px;color:{Colors.text_secondary()};line-height:1.6;">'
+            f'{clean}</div>', unsafe_allow_html=True,
+        )
+
+    if top_labels:
+        import re
+        clean_labels = [
+            l for l in top_labels[:5]
+            if not re.match(r'^(class \d+|n0\d{5,})$', l.strip())
+        ]
+        if clean_labels:
+            st.markdown(
+                f'<div style="margin-top:8px;font-size:11px;color:{Colors.text_tertiary()};">'
+                f'Nearest neighbours: <b>{", ".join(clean_labels)}</b></div>',
+                unsafe_allow_html=True,
+            )
+
+    _render_why_this_matters(geo_type, failure_layer, top_labels)
+
+    if remediation_steps:
+        st.markdown(
+            f'<div style="margin-top:14px;font-size:11px;font-weight:600;'
+            f'color:{Colors.text_secondary()};margin-bottom:8px;text-transform:uppercase;'
+            f'letter-spacing:0.06em;">Recommended Actions</div>',
+            unsafe_allow_html=True,
+        )
+        effort_colors = {"low": "#16a34a", "medium": "#d97706", "high": "#dc2626"}
+        for step in sorted(remediation_steps, key=lambda s: s.get("priority", 99))[:3]:
+            action = step.get("action_type", "")
+            desc = step.get("description", "")
+            effort = step.get("estimated_effort", "medium")
+            effort_color = effort_colors.get(effort, "#6b7280")
+            st.markdown(
+                f'<div style="margin-bottom:8px;padding:10px 12px;border-radius:6px;'
+                f'border-left:3px solid {Colors.ACCENT};background:#f8f7ff;">'
+                f'<div style="font-size:11px;font-weight:600;color:{Colors.text_primary()};margin-bottom:3px;">'
+                f'{action}</div>'
+                f'<div style="font-size:11px;color:{Colors.text_secondary()};margin-bottom:3px;">{desc}</div>'
+                f'<span style="font-size:10px;color:{effort_color};">effort: {effort}</span>'
+                f'</div>', unsafe_allow_html=True,
+            )
+
+
+def _render_why_this_matters(geo_type, failure_layer, top_labels):
+    if geo_type == "OOD":
+        if failure_layer is not None and failure_layer <= 3:
+            headline = "This image looks unlike anything in CLIP's training data, even at the pixel level."
+            action = "Start with image preprocessing. Then collect domain-specific training examples to fill this gap in the embedding space."
+        else:
+            headline = "This image lies in a sparse region of CLIP's embedding space. The model has no reference for it."
+            action = "Preprocessing will not help. The fix is domain-specific fine-tuning or adding few-shot examples from this visual domain."
+    elif geo_type == "BOUNDARY":
+        confused_str = f" (between {' and '.join(top_labels[:2])})" if len(top_labels) >= 2 else ""
+        if failure_layer is not None and failure_layer >= 9:
+            headline = f"CLIP understands the image but cannot decide between similar categories{confused_str}."
+            action = "Try more discriminative text prompts. Describe visual properties that separate the confused categories rather than just their names."
+        else:
+            headline = f"CLIP is confused between visually similar categories{confused_str}."
+            action = "Refine your text prompts to increase separation. Adding contrastive examples often resolves this quickly."
+    elif geo_type == "AMBIGUOUS":
+        headline = "The interpretability pipeline could not diagnose this failure. It may be a novel pattern."
+        action = "This failure warrants human review. If you see a pattern across similar images, consider expanding the failure taxonomy."
+    else:
+        return
+
+    layer_note = ""
+    if failure_layer is not None:
+        if failure_layer <= 3:
+            layer_note = f" Failure detected at layer {failure_layer}: low-level feature extraction problem."
+        elif failure_layer >= 9:
+            layer_note = f" Failure detected at layer {failure_layer}: high-level semantic problem. Preprocessing will not fix this."
+        else:
+            layer_note = f" Failure detected at layer {failure_layer}: mid-network representation breakdown."
+
+    st.markdown(
+        f'<div style="margin-top:14px;padding:12px 16px;border-radius:8px;'
+        f'background:linear-gradient(135deg, #fefce8 0%, #fef9c3 100%);'
+        f'border-left:4px solid #eab308;">'
+        f'<div style="font-size:11px;font-weight:700;color:#854d0e;text-transform:uppercase;'
+        f'letter-spacing:0.06em;margin-bottom:6px;">Why this matters</div>'
+        f'<div style="font-size:12px;color:#713f12;font-weight:600;margin-bottom:4px;">{headline}</div>'
+        f'<div style="font-size:12px;color:#92400e;line-height:1.6;">{action}{layer_note}</div>'
+        f'</div>', unsafe_allow_html=True,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Failure audit trace
+# ---------------------------------------------------------------------------
+
+def _stage_card(title, status_color, status_label, body, gate=None):
     gate_html = (
-        f'<div style="font-size:11px;color:{Colors.text_faint()};margin-top:6px;font-family:{Typography.MONO_FAMILY};">'
-        f'gate: {gate}</div>' if gate else ''
+        f'<div style="font-size:11px;color:{Colors.text_faint()};margin-top:6px;'
+        f'font-family:{Typography.MONO_FAMILY};">gate: {gate}</div>' if gate else ""
     )
     return (
         f'<div class="event-card" style="border-left:3px solid {status_color};margin-bottom:10px;">'
@@ -154,77 +295,29 @@ def _stage_card(title: str, status_color: str, status_label: str, body: str, gat
     )
 
 
-# ---------------------------------------------------------------------------
-# Stage traces
-# ---------------------------------------------------------------------------
-
-def _render_tagging_stage_trace(event) -> None:
-    _section_header("Tagging pipeline trace")
-    agent = event.agent_decision
-
-    qc = agent.quality_check
-    q_color = Colors.SUCCESS if qc.passed else Colors.DANGER
-    q_label = "PASS" if qc.passed else "FAIL"
-    metrics = qc.metrics
-    q_body = (
-        f'{metrics.image_width}x{metrics.image_height} &middot; coverage {metrics.detection_coverage:.3f}'
-        f'<br/><span style="color:{Colors.text_tertiary()};">{qc.reason or "All quality checks passed."}</span>'
-    )
-
-    route = agent.retrieval_route
-    r_color, _, r_label = ROUTE_STYLES.get(route.route, (Colors.text_tertiary(), "", route.route))
-    history_chip = ""
-    if route.route == "history" and route.history_cos_sim is not None:
-        history_chip = (
-            f' &middot; <span style="color:{Colors.SUCCESS};font-weight:600;">'
-            f'history cos_sim {route.history_cos_sim:.3f}</span>'
-        )
-    r_body = (
-        f'max sim {route.max_similarity:.2f} &middot; avg sim {route.avg_similarity:.2f} &middot; '
-        f'{route.num_above_threshold} above threshold{history_chip}'
-    )
-    r_gate = f"THRESHOLD={root_config.THRESHOLD}, TAG_HISTORY_THRESHOLD={root_config.TAG_HISTORY_THRESHOLD}"
-
-    tt = agent.tag_trust
-    if tt.status == "auto_accept":
-        t_color, t_label = Colors.SUCCESS, "AUTO ACCEPT"
-    elif tt.status == "tag_conflict":
-        t_color, t_label = Colors.DANGER, "TAG CONFLICT"
-    else:
-        t_color, t_label = Colors.WARNING, "HUMAN REVIEW"
-    t_body = (
-        f'confidence {tt.confidence:.2f} &middot; tag agreement {tt.tag_agreement:.2f}'
-        f'<br/><span style="color:{Colors.text_tertiary()};">{tt.reasoning}</span>'
-    )
-
-    html = (
-        _stage_card("Stage 1 — Quality Gate", q_color, q_label, q_body)
-        + _stage_card("Stage 2 — Retrieval Route", r_color, r_label.upper(), r_body, gate=r_gate)
-        + _stage_card("Stage 3 — Tag Trust", t_color, t_label, t_body)
-    )
-    st.markdown(html, unsafe_allow_html=True)
-
-
 def _render_failure_stage_trace(event) -> None:
-    _section_header("Failure audit trace")
+    _section_header("Agentic Routing Trace", "Known failure · RAG diagnosis · Novel failure")
     diag = event.failure_diagnosis
     route = diag.route if diag else ""
     severity = diag.severity if diag else 0.0
 
     if route == "known_failure":
         k_color, k_label = Colors.DANGER, "MATCH"
-        k_body = f'Matched a confirmed failure in the FAISS failure pool (threshold {root_config.KNOWN_FAILURE_THRESHOLD}).'
+        k_body = f"Matched a confirmed failure in the FAISS failure pool (threshold {getattr(root_config, 'KNOWN_FAILURE_THRESHOLD', 0.85)})."
     elif not route:
         k_color, k_label = Colors.SUCCESS, "NOT CHECKED"
-        k_body = "No failure audit ran (event passed consensus)."
+        k_body = "No failure audit ran. Image was correctly classified."
     else:
         k_color, k_label = Colors.text_tertiary(), "NO MATCH"
-        k_body = f'No confirmed-failure match above {root_config.KNOWN_FAILURE_THRESHOLD}.'
+        k_body = "No confirmed-failure match above threshold."
 
     if route == "rag_diagnosis":
         r_color, r_label = Colors.ACCENT, "DIAGNOSED"
         tags = ", ".join(diag.failure_tags) if diag and diag.failure_tags else "(no tags)"
-        r_body = f'LLM failure diagnosis: {tags}'
+        r_body = f"LLM produced causal diagnosis: {tags}"
+    elif route == "interpretability":
+        r_color, r_label = "#6366f1", "RULE-BASED"
+        r_body = "LLM unavailable. Tags assigned by interpretability rules (geometry + probing)."
     elif not route:
         r_color, r_label = Colors.text_tertiary(), "SKIPPED"
         r_body = "No RAG diagnosis required."
@@ -234,42 +327,37 @@ def _render_failure_stage_trace(event) -> None:
 
     if route == "novel_failure":
         n_color, n_label = "#7C3AED", "NOVEL"
-        n_body = (
-            f'Similarity to known failures below novelty cutoff '
-            f'({root_config.NOVELTY_THRESHOLD}). Routed to novel failure pool.'
-        )
+        n_body = "Both probing and geometry were inconclusive. Human review required to expand the failure taxonomy."
     else:
         n_color, n_label = Colors.text_tertiary(), "N/A"
-        n_body = "Not routed to novel failure pool."
+        n_body = "Not a novel failure. System produced a diagnosis."
 
     severity_color = Colors.DANGER if severity > 0.7 else (Colors.WARNING if severity > 0.3 else Colors.text_tertiary())
-    severity_html = (
+    st.markdown(
         f'<div style="margin-bottom:12px;font-size:12px;">'
         f'<span style="color:{Colors.text_tertiary()};">Severity:</span> '
         f'<span style="font-family:{Typography.MONO_FAMILY};color:{severity_color};font-weight:600;">{severity:.2f}</span> '
-        f'<span style="color:{Colors.text_faint()};">(escalates at {root_config.SEVERITY_ESCALATION_THRESHOLD})</span>'
-        f'</div>'
+        f'<span style="color:{Colors.text_faint()};">(high risk >= 0.70)</span>'
+        f'</div>', unsafe_allow_html=True,
     )
-    st.markdown(severity_html, unsafe_allow_html=True)
 
     html = (
-        _stage_card("Known Check", k_color, k_label, k_body,
-                    gate=f"KNOWN_FAILURE_THRESHOLD={root_config.KNOWN_FAILURE_THRESHOLD}")
-        + _stage_card("RAG Diagnosis", r_color, r_label, r_body)
-        + _stage_card("Novel Pool", n_color, n_label, n_body,
-                      gate=f"NOVELTY_THRESHOLD={root_config.NOVELTY_THRESHOLD}")
+        _stage_card("Stage 1: Known Failure Check", k_color, k_label, k_body)
+        + _stage_card("Stage 2: RAG Diagnosis", r_color, r_label, r_body)
+        + _stage_card("Stage 3: Novel Failure", n_color, n_label, n_body)
     )
     st.markdown(html, unsafe_allow_html=True)
 
 
 # ---------------------------------------------------------------------------
-# Tags + confidence decomposition
+# Tags and LLM summary
 # ---------------------------------------------------------------------------
 
 def _render_tags_and_summary(event) -> None:
-    _section_header("LLM summary & proposed tags")
+    _section_header("Diagnosis & Tags")
     st.markdown(
-        f'<div style="font-size:13px;color:{Colors.text_secondary()};line-height:1.6;margin-bottom:12px;font-style:italic;">'
+        f'<div style="font-size:13px;color:{Colors.text_secondary()};line-height:1.6;'
+        f'margin-bottom:12px;font-style:italic;">'
         f'{event.tag_proposal.evidence_summary}</div>',
         unsafe_allow_html=True,
     )
@@ -277,171 +365,70 @@ def _render_tags_and_summary(event) -> None:
 
     if event.failure_diagnosis is not None and event.failure_diagnosis.causal_summary:
         st.markdown(
-            f'<div style="margin-top:16px;font-size:11px;color:{Colors.text_tertiary()};'
-            f'text-transform:uppercase;letter-spacing:0.06em;">Failure causal summary</div>'
-            f'<div style="font-size:13px;color:{Colors.text_secondary()};line-height:1.6;margin-top:4px;">'
-            f'{event.failure_diagnosis.causal_summary}</div>',
-            unsafe_allow_html=True,
+            f'<div style="margin-top:16px;padding:12px 16px;border-radius:6px;'
+            f'background:#f0f9ff;border-left:3px solid #3b82f6;">'
+            f'<div style="font-size:11px;color:{Colors.text_tertiary()};text-transform:uppercase;'
+            f'letter-spacing:0.06em;margin-bottom:6px;">LLM Causal Summary</div>'
+            f'<div style="font-size:13px;color:{Colors.text_secondary()};line-height:1.6;">'
+            f'{event.failure_diagnosis.causal_summary}</div>'
+            f'</div>', unsafe_allow_html=True,
         )
 
 
-def _render_confidence_decomposition(event) -> None:
-    _section_header("Confidence decomposition")
-    agent = event.agent_decision
-    parts = [
-        ("LLM confidence", agent.llm_confidence or event.tag_proposal.confidence, Colors.ACCENT),
-        ("Quality score", agent.quality_score, Colors.SUCCESS),
-        ("Evidence strength", agent.evidence_strength, Colors.text_primary()),
-        ("Final agent confidence", agent.confidence, Colors.ACCENT),
-    ]
-    rows = ""
-    for label, value, color in parts:
-        val = float(value or 0.0)
-        pct = max(0.0, min(1.0, val)) * 100
-        rows += (
-            f'<div style="margin-bottom:10px;">'
-            f'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">'
-            f'<span style="font-size:12px;color:{Colors.text_secondary()};">{label}</span>'
-            f'<span style="font-family:{Typography.MONO_FAMILY};font-size:12px;color:{color};font-weight:600;">{val:.2f}</span>'
-            f'</div>'
-            f'<div class="confidence-bar"><div class="confidence-fill" style="width:{pct}%;background:{color};"></div></div>'
-            f'</div>'
-        )
-    st.markdown(rows, unsafe_allow_html=True)
-
-
 # ---------------------------------------------------------------------------
-# Model signals
+# CLIP signals
 # ---------------------------------------------------------------------------
 
-def _render_tier1_signals(event) -> None:
-    _section_header("Tier-1 model signals")
+def _render_clip_signals(event) -> None:
+    if event.model_signals is None:
+        return
+    _section_header("CLIP Signals", "Confidence · Entropy · Neighbourhood purity")
     s = event.model_signals
 
     rows = [
-        ("CLIP confidence", s.clip_confidence, root_config.CLIP_ZERO_SHOT_FAIL_THRESHOLD, "below"),
-        ("CLIP entropy", s.clip_entropy, root_config.CLIP_HIGH_ENTROPY_THRESHOLD, "above"),
-        ("CLIP margin", s.clip_margin, root_config.CLIP_LOW_MARGIN_THRESHOLD, "below"),
-        ("SAM IoU", s.sam_iou_score, 0.5, "below"),
-        ("SAM stability", s.sam_stability_score, 0.7, "below"),
-        ("SAM boundary ambiguity", s.sam_boundary_ambiguity, root_config.SAM_BOUNDARY_AMBIGUITY_THRESHOLD, "above"),
+        ("CLIP confidence", s.clip_confidence, getattr(root_config, "CLIP_ZERO_SHOT_FAIL_THRESHOLD", 0.25), "below", "Low = CLIP is uncertain about this image"),
+        ("CLIP entropy", s.clip_entropy, getattr(root_config, "CLIP_HIGH_ENTROPY_THRESHOLD", 2.1), "above", "High = probability spread across many categories"),
+        ("CLIP margin", s.clip_margin, getattr(root_config, "CLIP_LOW_MARGIN_THRESHOLD", 0.02), "below", "Gap between top-1 and top-2 predictions"),
+        ("Neighbourhood purity", s.clip_neighbourhood_purity, 0.4, "below", "Fraction of FAISS neighbours sharing the same label"),
+        ("Scene consistency", s.scene_consistency_score or 0.0, 0.4, "below", "CLIP self-consistency score"),
     ]
 
     html = '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;">'
-    for label, value, threshold, direction in rows:
-        fail = (value < threshold) if direction == "below" else (value > threshold)
+    for label, value, threshold, direction, tooltip in rows:
+        val = float(value or 0.0)
+        fail = (val < threshold) if direction == "below" else (val > threshold)
         color = Colors.DANGER if fail else Colors.text_primary()
+        pct = min(val / max(threshold * 2, 0.01), 1.0) * 100
         html += (
             f'<div class="metric-card" style="padding:14px 16px;">'
-            f'<div style="font-family:{Typography.MONO_FAMILY};font-size:18px;color:{color};font-weight:600;">{value:.3f}</div>'
-            f'<div style="font-size:10px;color:{Colors.text_tertiary()};text-transform:uppercase;letter-spacing:0.04em;margin-top:4px;">{label}</div>'
-            f'<div style="font-size:10px;color:{Colors.text_faint()};margin-top:2px;">gate: {direction} {threshold}</div>'
+            f'<div style="font-family:{Typography.MONO_FAMILY};font-size:18px;color:{color};font-weight:600;">{val:.3f}</div>'
+            f'<div style="font-size:10px;color:{Colors.text_secondary()};margin-top:4px;font-weight:500;">{label}</div>'
+            f'<div style="font-size:10px;color:{Colors.text_tertiary()};margin-top:2px;">{tooltip}</div>'
+            f'<div style="margin-top:6px;background:#e5e7eb;border-radius:3px;height:3px;">'
+            f'<div style="background:{color};border-radius:3px;height:3px;width:{pct:.0f}%;"></div></div>'
             f'</div>'
         )
-    html += '</div>'
-    st.markdown(html, unsafe_allow_html=True)
-
-
-def _has_tier2(signals) -> bool:
-    return any(
-        v is not None for v in (
-            signals.clip_retrieval_instability,
-            signals.sam_prompt_sensitivity,
-            signals.sam_fragmentation_index,
-            signals.dino_detection_confidence,
-            signals.dino_localization_stability,
-        )
-    )
-
-
-def _render_tier2_brittleness(event) -> None:
-    _section_header("Tier-2 model brittleness")
-    s = event.model_signals
-
-    entries: list[tuple[str, float, str]] = []
     if s.clip_retrieval_instability is not None:
-        entries.append(("CLIP retrieval instability", s.clip_retrieval_instability,
-                        "How much CLIP top-k changes under input perturbation. Higher = more brittle."))
-    if s.sam_prompt_sensitivity is not None:
-        entries.append(("SAM prompt sensitivity", s.sam_prompt_sensitivity,
-                        "Mask drift under prompt perturbation. Higher = less stable masks."))
-    if s.sam_fragmentation_index is not None:
-        entries.append(("SAM fragmentation index", s.sam_fragmentation_index,
-                        "Mask fragmentation. Higher = more fragmented / occlusion."))
-    if s.dino_detection_confidence is not None:
-        entries.append(("DINO detection confidence", s.dino_detection_confidence,
-                        "Avg detection confidence from GroundingDINO."))
-    if s.dino_detection_count is not None:
-        entries.append(("DINO detection count", float(s.dino_detection_count),
-                        f"Total detections (crowding gate at {root_config.DINO_CROWDING_COUNT_THRESHOLD})."))
-    if s.dino_localization_stability is not None:
-        entries.append(("DINO localization stability", s.dino_localization_stability,
-                        "Bounding-box stability under perturbation."))
-    if s.dino_clip_label_agreement is not None:
-        entries.append(("DINO ↔ CLIP label agreement", s.dino_clip_label_agreement,
-                        "How well DINO labels agree with CLIP top class."))
-
-    html = '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px;">'
-    for label, value, tooltip in entries:
+        val = float(s.clip_retrieval_instability)
         html += (
             f'<div class="metric-card" style="padding:14px 16px;">'
-            f'<div style="font-family:{Typography.MONO_FAMILY};font-size:18px;color:{Colors.text_primary()};font-weight:600;">{value:.3f}</div>'
-            f'<div style="font-size:11px;color:{Colors.text_secondary()};margin-top:4px;font-weight:500;">{label}</div>'
-            f'<div style="font-size:10px;color:{Colors.text_tertiary()};margin-top:4px;line-height:1.4;">{tooltip}</div>'
+            f'<div style="font-family:{Typography.MONO_FAMILY};font-size:18px;color:{Colors.WARNING};font-weight:600;">{val:.3f}</div>'
+            f'<div style="font-size:10px;color:{Colors.text_secondary()};margin-top:4px;font-weight:500;">Retrieval instability</div>'
+            f'<div style="font-size:10px;color:{Colors.text_tertiary()};margin-top:2px;">FAISS neighbourhood shift under perturbation</div>'
             f'</div>'
         )
     html += '</div>'
     st.markdown(html, unsafe_allow_html=True)
 
 
-def _render_consensus(event) -> None:
-    _section_header("Tri-model consensus")
-    d = event.cross_model_disagreement
-    consensus_color = Colors.SUCCESS if d.all_model_consensus else Colors.DANGER
-    consensus_label = "CONSENSUS" if d.all_model_consensus else "DISAGREEMENT"
-    st.markdown(
-        f'<div class="event-card" style="border-left:3px solid {consensus_color};">'
-        f'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">'
-        f'<span style="font-size:13px;font-weight:500;color:{Colors.text_primary()};">CLIP &middot; SAM &middot; DINO</span>'
-        f'<span class="agent-badge" style="background:{consensus_color};color:#fff;font-size:10px;">{consensus_label}</span>'
-        f'</div>'
-        f'<div style="font-size:12px;color:{Colors.text_secondary()};">'
-        f'Scene consistency score: '
-        f'<span style="font-family:{Typography.MONO_FAMILY};color:{consensus_color};font-weight:600;">{d.scene_consistency_score:.3f}</span> '
-        f'<span style="color:{Colors.text_faint()};">(consensus gate {root_config.CONSENSUS_THRESHOLD})</span>'
-        f'</div>'
-        f'</div>',
-        unsafe_allow_html=True,
-    )
-
-
-def _render_contrastive_successes(event) -> None:
-    _section_header("Contrastive successes — similar images that passed")
-    ids = event.failure_diagnosis.contrastive_ids or []
-    if not ids:
-        return
-    st.markdown(
-        f'<div style="font-size:12px;color:{Colors.text_tertiary()};margin-bottom:12px;">'
-        f'{len(ids)} success neighbour(s) retrieved from the success FAISS pool. '
-        f'These are images the pipeline passed despite being visually similar — useful for understanding '
-        f'what separates a pass from a failure.</div>',
-        unsafe_allow_html=True,
-    )
-    chips_html = '<div style="display:flex;flex-wrap:wrap;gap:6px;">'
-    for cid in ids[:20]:
-        chips_html += (
-            f'<span style="display:inline-block;padding:4px 10px;border-radius:6px;'
-            f'background:{Colors.SUCCESS_DIM};color:{Colors.SUCCESS};'
-            f'font-family:{Typography.MONO_FAMILY};font-size:11px;">#{cid}</span>'
-        )
-    chips_html += '</div>'
-    st.markdown(chips_html, unsafe_allow_html=True)
-
+# ---------------------------------------------------------------------------
+# Decision and review
+# ---------------------------------------------------------------------------
 
 def _render_decision_and_review(event, store) -> None:
     col_decision, col_review = st.columns([1, 1], gap="large")
     with col_decision:
-        _section_header("Agent decision")
+        _section_header("Agent Decision")
         agent = event.agent_decision
         color, dim, label = AGENT_DECISION_STYLES.get(
             agent.decision, (Colors.WARNING, Colors.WARNING_DIM, agent.decision)
@@ -453,29 +440,25 @@ def _render_decision_and_review(event, store) -> None:
             f'<span style="font-family:{Typography.MONO_FAMILY};font-size:13px;color:{color};">{agent.confidence:.0%}</span>'
             f'</div>'
             f'<div style="font-size:13px;color:{Colors.text_secondary()};line-height:1.6;">{agent.reasoning}</div>'
-            f'</div>',
-            unsafe_allow_html=True,
+            f'</div>', unsafe_allow_html=True,
         )
     with col_review:
         if event.annotation_state not in ("reviewed", "discarded"):
-            reviewer = st.session_state.get("reviewer_name", "Zach")
+            reviewer = st.session_state.get("reviewer_name", "Reviewer")
             render_tag_review(event, store, reviewer)
         else:
             _render_decision_metadata(event)
 
 
 def _render_decision_metadata(event) -> None:
-    _section_header("Review decision")
+    _section_header("Review Decision")
     prov = event.provenance
-    action_color = {
-        "approved": Colors.SUCCESS,
-        "modified": Colors.WARNING,
-        "discarded": Colors.DANGER,
-    }.get(prov.action, Colors.text_tertiary())
-    if event.tags:
-        tags_html = " ".join(f'<span class="tag-pill tag-pill-success">{t}</span>' for t in event.tags)
-    else:
-        tags_html = f'<span style="font-size:12px;color:{Colors.text_tertiary()};font-style:italic;">No tags</span>'
+    action_color = {"approved": Colors.SUCCESS, "modified": Colors.WARNING, "discarded": Colors.DANGER}.get(prov.action, Colors.text_tertiary())
+    tags_html = (
+        " ".join(f'<span class="tag-pill tag-pill-success">{t}</span>' for t in event.tags)
+        if event.tags
+        else f'<span style="font-size:12px;color:{Colors.text_tertiary()};font-style:italic;">No tags</span>'
+    )
     st.markdown(
         f'<div class="event-card">'
         f'<div style="margin-bottom:8px;">'
@@ -483,15 +466,6 @@ def _render_decision_metadata(event) -> None:
         f'<span style="font-size:12px;color:{Colors.text_tertiary()};margin-left:8px;">by {prov.reviewed_by or "unknown"}</span>'
         f'</div>'
         f'<div style="font-size:11px;color:{Colors.text_faint()};margin-bottom:12px;">{prov.reviewed_at or ""}</div>'
-        f'<div style="margin-bottom:8px;">'
-        f'<span style="font-size:11px;color:{Colors.text_tertiary()};text-transform:uppercase;letter-spacing:0.04em;">Final tags</span>'
-        f'</div>'
         f'<div>{tags_html}</div>'
-        f'</div>',
-        unsafe_allow_html=True,
+        f'</div>', unsafe_allow_html=True,
     )
-    if prov.notes:
-        st.markdown(
-            f'<div style="font-size:12px;color:{Colors.text_tertiary()};font-style:italic;margin-top:8px;">{prov.notes}</div>',
-            unsafe_allow_html=True,
-        )

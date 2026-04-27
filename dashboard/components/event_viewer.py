@@ -1,4 +1,4 @@
-"""Event viewer component — image + segmentation stats display."""
+"""Event viewer component: image + segmentation stats display."""
 
 from __future__ import annotations
 
@@ -125,7 +125,7 @@ def render_event_detail(event: Event):
         unsafe_allow_html=True,
     )
 
-    # Image — use st.image for reliable rendering
+    # Image: use st.image for reliable rendering
     try:
         st.image(img_url, width="stretch")
     except Exception:

@@ -1,4 +1,4 @@
-""" Evidence panel — displays retrieved similar events with summary statistics."""
+""" Evidence panel: displays retrieved similar events with summary statistics."""
 
 from __future__ import annotations
 

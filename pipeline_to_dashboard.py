@@ -304,18 +304,18 @@ def convert(batch: dict, metadata: dict) -> list[dict]:
             "model_signals": model_signals,
             "cross_model_disagreement": r.get("cross_model_disagreement"),
             "failure_diagnosis": failure_diagnosis,
-            "_interpretability": r.get("interpretability"),
-            "_agent_route": (r.get("agent_result") or {}).get("route", r.get("route", "")),
-            "_agent_severity": _safe_float((r.get("agent_result") or {}).get("severity")),
-            "_is_failure": bool(r.get("is_failure_candidate", False)),
-            "_ground_truth_label": (
+            "interp_data": r.get("interpretability"),
+            "agent_route": (r.get("agent_result") or {}).get("route", r.get("route", "")),
+            "agent_severity": _safe_float((r.get("agent_result") or {}).get("severity")),
+            "is_failure": bool(r.get("is_failure_candidate", False)),
+            "ground_truth_label_display": (
                 (r.get("features") or {}).get("ground_truth_label", "")
                 or _safe_float(None) and ""
             ),
         }
         events.append(event)
 
-    n_failures = sum(1 for e in events if e.get("_is_failure"))
+    n_failures = sum(1 for e in events if e.get("is_failure"))
     print(f"[Converter] {len(events)} events — {n_failures} failures, {len(events)-n_failures} successes.")
     return events
 

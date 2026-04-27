@@ -529,7 +529,7 @@ class EntanglementAnalyser:
 
         if len(common_layers) < 3:
             logger.warning(
-                "[Entanglement] Only %d common layers — need >=3 for correlation.",
+                "[Entanglement] Only %d common layers: need >=3 for correlation.",
                 len(common_layers),
             )
             return None
