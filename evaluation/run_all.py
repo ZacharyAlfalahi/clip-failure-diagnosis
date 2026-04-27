@@ -89,6 +89,8 @@ def _run_module(name: str, argv: list[str]) -> tuple[bool, str]:
             from evaluation.sensitivity_eval import main
         elif name == "agent":
             from evaluation.agent_eval import main
+        elif name == "performance":
+            from evaluation.performance_eval import main
         else:
             raise ValueError(f"Unknown module: {name}")
         with contextlib.redirect_stdout(tee):
@@ -123,6 +125,7 @@ def _write_summary_csv(output_dir: str) -> None:
                 return {}
         return {}
 
+    perf = _load("performance_eval_results")
     a   = _load("agent_eval_a_descriptive")
     b   = _load("agent_eval_b_sanity")
     c   = _load("agent_eval_c_routing")
@@ -262,6 +265,16 @@ def _write_summary_csv(output_dir: str) -> None:
         ("current_boundary_threshold", cur_bd),
         ("sensitivity_pct_ood_at_current", cur_ood_row.get("pct_ood")),
         ("sensitivity_pct_boundary_at_current", cur_ood_row.get("pct_boundary")),
+        # Performance
+        ("perf_n_images",            perf.get("n_images")),
+        ("perf_wall_time_min",       perf.get("wall_time_min")),
+        ("perf_throughput_per_hour", perf.get("throughput_per_hour")),
+        ("perf_mean_latency_s",      (perf.get("overall") or {}).get("mean")),
+        ("perf_median_latency_s",    (perf.get("overall") or {}).get("median")),
+        ("perf_p95_latency_s",       (perf.get("overall") or {}).get("p95")),
+        ("perf_stage1_median_s",     (perf.get("by_route") or {}).get("Stage 1 (known)", {}).get("median")),
+        ("perf_stage2_median_s",     (perf.get("by_route") or {}).get("Stage 2 (LLM)", {}).get("median")),
+        ("perf_stage3_median_s",     (perf.get("by_route") or {}).get("Stage 3 (novel)", {}).get("median")),
     ]
 
     csv_dir = os.path.join(output_dir, "jsons")
@@ -668,6 +681,44 @@ def _write_report(output_dir: str, console_outputs: dict[str, str] | None = None
     _console_block(lines, "agent", console_outputs)
     lines.append("\n---\n")
 
+    # Performance evaluation
+    lines.append("## 6. Performance Evaluation\n")
+    perf_path = os.path.join(output_dir, "jsons", "performance_eval_results.json")
+    if os.path.exists(perf_path):
+        with open(perf_path) as f:
+            perf = json.load(f)
+        ov = perf.get("overall", {})
+        lines.append(
+            f"- **Images processed**: {perf.get('n_images', '—')}\n"
+            f"- **Wall time**: {perf.get('wall_time_min', '—')} min "
+            f"({perf.get('wall_time_s', '—')} s)\n"
+            f"- **Throughput**: {perf.get('throughput_per_hour', '—')} images / hour\n"
+            f"- **Paused gaps excluded**: {perf.get('n_paused_gaps', 0)} "
+            f"(gaps ≥ 60 s treated as pipeline pauses)\n\n"
+        )
+        if ov:
+            lines.append("**Per-image latency (seconds):**\n\n")
+            lines.append("| Stat | Value |\n|------|------:|\n")
+            for stat in ["mean", "median", "std", "min", "p25", "p75", "p95", "p99", "max"]:
+                lines.append(f"| {stat} | {ov.get(stat, '—')} |\n")
+            lines.append("\n")
+        by_route = perf.get("by_route", {})
+        if by_route:
+            lines.append("**Latency by routing path:**\n\n")
+            lines.append("| Route | n | Mean (s) | Median (s) | p95 (s) |\n")
+            lines.append("|-------|--:|---------:|-----------:|--------:|\n")
+            for route, st in sorted(by_route.items()):
+                lines.append(
+                    f"| {route} | {st.get('n', '—')} | {st.get('mean', '—')} "
+                    f"| {st.get('median', '—')} | {st.get('p95', '—')} |\n"
+                )
+            lines.append("\n")
+    else:
+        lines.append("_performance_eval_results.json not found. Run `python -m evaluation.performance_eval` to generate._\n")
+
+    _console_block(lines, "performance", console_outputs)
+    lines.append("\n---\n")
+
     # Figures
     lines.append("## Figures\n\n")
     figure_files = [
@@ -680,6 +731,9 @@ def _write_report(output_dir: str, console_outputs: dict[str, str] | None = None
         ("sensitivity_ood_threshold.png", "OOD threshold sensitivity sweep"),
         ("sensitivity_boundary_threshold.png", "BOUNDARY threshold sensitivity sweep"),
         ("sensitivity_2d_heatmap.png", "2D sensitivity heatmap (both thresholds)"),
+        ("latency_histogram.png", "Latency histogram"),
+        ("latency_by_route.png", "Latency by route"),
+        ("latency_cumulative.png", "Cumulative latency"),
     ]
     for fname, caption in figure_files:
         if os.path.exists(os.path.join(output_dir, "plots", fname)):
