@@ -297,6 +297,8 @@ Tests cover all pipeline components without requiring ImageNet-A downloaded or O
 
 ## Evaluation
 
+### Interpretability
+
 ```bash
 python -m evaluation.run_all
 ```
@@ -329,7 +331,7 @@ swegp/
 │
 ├── inference/
 │   ├── model_runner.py              # CLIP signal extraction (GT-grounded)
-│   └── llm_client.py               # Ollama OpenAI-compatible client
+│   └── llm_client.py                # Ollama OpenAI-compatible client
 │
 ├── interpretability/
 │   ├── probing.py                   # Layer-wise probing + CV probe bank
@@ -360,6 +362,13 @@ swegp/
 │   │   ├── schemas.py               # Pydantic Event schema
 │   │   └── store.py                 # EventStore persistence
 │   └── evaluation/                  # Metrics, baselines, comparison harness
+│
+├── evaluation/
+│   ├── distribution_eval.py         # Failure mode distribution analysis
+│   ├── geometry_eval.py             # Geometry evaluation
+│   ├── probe_eval.py                # Probe quality evaluation
+│   ├── sensitivity_eval.py          # Threshold sensitivity analysis
+│   └── run_all.py                   # Full interpretability evaluation
 │
 └── tests/
     ├── test_pipeline.py             # Full pipeline component tests
