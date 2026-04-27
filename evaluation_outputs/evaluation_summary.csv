@@ -69,3 +69,12 @@ current_ood_threshold,0.35
 current_boundary_threshold,0.3
 sensitivity_pct_ood_at_current,26.1
 sensitivity_pct_boundary_at_current,73.9
+perf_n_images,
+perf_wall_time_min,
+perf_throughput_per_hour,
+perf_mean_latency_s,
+perf_median_latency_s,
+perf_p95_latency_s,
+perf_stage1_median_s,
+perf_stage2_median_s,
+perf_stage3_median_s,
