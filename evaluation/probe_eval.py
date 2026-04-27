@@ -182,6 +182,16 @@ def _plot_accuracy_curve(
     bl_stds = [baseline.get(l, (0.5, 0.0))[1] for l in layers]
 
     fig, ax = plt.subplots(figsize=(10, 5))
+    if not layers:
+        ax.text(0.5, 0.5, "No probe data available\n(probe_bank.pkl is empty)",
+                ha="center", va="center", transform=ax.transAxes, fontsize=13, color="gray")
+        ax.set_title("Layer-wise Probe Accuracy vs. Random Gaussian Baseline", fontsize=13)
+        os.makedirs(output_dir, exist_ok=True)
+        path = os.path.join(output_dir, "probe_accuracy_curve.png")
+        plt.tight_layout()
+        plt.savefig(path, dpi=150)
+        plt.close()
+        return path
     ax.errorbar(
         layers, accs, yerr=stds,
         fmt="o-", color="steelblue", capsize=4,
@@ -253,7 +263,7 @@ def _plot_failure_layer_distribution(
             ax2.plot(layer_range, cumulative, "o-", color=color, label=label, linewidth=2, markersize=5)
     ax2.set_xlabel("Layer cutoff", fontsize=11)
     ax2.set_ylabel("Fraction with failure_layer ≤ cutoff", fontsize=11)
-    ax2.set_title("Cumulative Distribution: Do OOD failures surface earlier?", fontsize=12)
+    ax2.set_title("Cumulative Failure Layer Distribution (OOD vs BOUNDARY)", fontsize=12)
     ax2.set_xticks(layer_range)
     ax2.legend()
     ax2.grid(axis="y", alpha=0.3)

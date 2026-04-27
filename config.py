@@ -1,6 +1,6 @@
 # Config for coco downloader
 SAMPLE_SIZE = 1000  # images downloaded/indexed for retrieval
-QUERY_SIZE = 5    # images actually processed through pipeline
+QUERY_SIZE = 20    # images actually processed through pipeline
 MODEL_NAME = "clip-ViT-B-32"
 
 # Pipeline I/O
@@ -78,7 +78,7 @@ DINO_CROWDING_COUNT_THRESHOLD = 15      # DINO detection count above → CROWDIN
 # ---------------------------------------------------------------------------
 # Interpretability config (added for CLIP representation analysis)
 # ---------------------------------------------------------------------------
-PROBE_LAYERS = [0, 2, 4, 6, 8, 10, 11]   # ViT-B/32 has 12 layers (0-indexed)
+PROBE_LAYERS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]   # ViT-B/32 has 12 layers (0-indexed)
 PROBE_TEST_SIZE = 0.2
 PROBE_MIN_SAMPLES = 20
 PROBE_BANK_PATH = "probe_bank.pkl"

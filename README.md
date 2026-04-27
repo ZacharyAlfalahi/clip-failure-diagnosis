@@ -103,6 +103,19 @@ Ollama enables Stage 2 LLM diagnosis. Without it the pipeline falls back to rule
 ```bash
 # macOS / Linux
 curl -fsSL https://ollama.com/install.sh | sh
+```
+
+```bash
+# Windows
+irm https://ollama.com/install.ps1 | iex
+```
+
+Once installed, add Ollama path to project path if working in a venv.
+```bash
+$env:PATH += ";$env:LOCALAPPDATA\Programs\Ollama"
+```
+
+```bash
 ollama pull llama3.2
 ollama serve   # start the server (leave running in a separate terminal)
 ```
@@ -161,6 +174,13 @@ Generates CLIP embeddings and builds a FAISS flat inner-product index. Saves `ve
 
 ### Step 3 — Run the pipeline
 
+> **Before each fresh run, clear the history stores to avoid accumulation across runs:**
+> ```bash
+> rm -f tag_history.pkl tag_history.pkl.meta
+> rm -f failure_vector.index failure_vector.index.meta
+> rm -f success_vector.index success_vector.index.meta
+> ```
+
 ```bash
 python pipeline.py
 ```
@@ -171,13 +191,6 @@ Runs the full integrated pipeline — Layer 1 (interpretability) + Layer 2 (agen
 [Pipeline] Done. 1000 records written to 'batch_results.json'.
   Failures: 589 / 1000 (58.9%)
 ```
-
-> **Before each fresh run, clear the history stores to avoid accumulation across runs:**
-> ```bash
-> rm -f tag_history.pkl tag_history.pkl.meta
-> rm -f failure_vector.index failure_vector.index.meta
-> rm -f success_vector.index success_vector.index.meta
-> ```
 
 | Config variable | Default | Description |
 |----------------|---------|-------------|
@@ -292,23 +305,50 @@ Tests cover all pipeline components without requiring ImageNet-A downloaded or O
 | `interpretability/probing.py` | `entanglement_scores.json` | Entanglement + correlation |
 | `inspect_results.py` | _(terminal output)_ | Pipeline result summary |
 | `pipeline_to_dashboard.py` | `events.json` | Dashboard-ready records |
+| `evaluation/run_all.py` | `evaluation_outputs/*.json`, `*.png`, `evaluation_report.md` | Evaluation results, plots, and consolidated report |
 
 ---
 
 ## Evaluation
 
-### Interpretability
-
 ```bash
 python -m evaluation.run_all
 ```
 
-Outputs go to `evaluation_outputs/` (PNG plots, JSON results, `evaluation_report.md`). Four modules, each runnable standalone:
+After human review via the dashboard, pass `--reviews review_actions.json` to enable Layer E (human-agent kappa) evaluation. `review_actions.json` is exported from the dashboard audit log.
 
-- **`Probe quality evaluation`** — layer accuracy curve with 5-fold CV error bars, random Gaussian baseline to confirm probes learn from real CLIP signal, and failure-layer distribution stratified by OOD vs BOUNDARY.
-- **`Geometry evaluation`** — signal profiles (neighbourhood purity, neighbour distance, CLIP confidence) per geometry type with Mann-Whitney U separation tests, and class distribution by failure type.
-- **`Failure mode distribution analysis`** — descriptive statistics over all 1 000 images split by failure/success: confidence, entropy, neighbourhood purity, and failure class frequencies.
-- **`Threshold sensitivity analysis`** — OOD threshold sweep (0.30 → 0.70) and BOUNDARY purity threshold sweep showing how the OOD/BOUNDARY split responds to threshold choice.
+```bash
+python -m evaluation.run_all --batch batch_results.json --reviews review_actions.json
+```
+
+All outputs go to `evaluation_outputs/` — JSON result files per layer, PNG plots, and a consolidated `evaluation_report.md`. Every module is also runnable standalone (e.g. `python -m evaluation.agent_eval`).
+
+### Interpretability evaluation
+
+| Module | What it evaluates |
+|--------|------------------|
+| `probe_eval.py` | Layer-wise probe accuracy curve with 5-fold CV error bars; random Gaussian baseline confirming probes learn from CLIP activations not label imbalance; failure-layer distribution stratified by OOD vs BOUNDARY |
+| `geometry_eval.py` | Signal profiles (neighbourhood purity, neighbour distance, CLIP confidence, entropy) per geometry type; Mann-Whitney U separation tests between OOD and BOUNDARY; class distribution by failure type |
+| `distribution_eval.py` | Descriptive statistics over all images split by failure/success: confidence, entropy, neighbourhood purity, and most/least common failure classes |
+| `sensitivity_eval.py` | OOD threshold sweep (0.30 → 0.70) and BOUNDARY purity threshold sweep; 2D heatmap of OOD% as a function of both thresholds simultaneously; current config thresholds marked in all plots |
+
+### Agentic pipeline evaluation (`agent_eval.py`)
+
+Reads `batch_results.json` without re-running the model. Eleven layers:
+
+| Layer | Name | What it evaluates |
+|-------|------|------------------|
+| A | Descriptive statistics | Route and decision distribution; agent confidence; signal summaries by decision; failure diagnosis severity (mean/median + High/Medium/Low buckets); failure layer distribution; per-signal missingness rate; failure rate by ImageNet-A class |
+| B | Sanity checks | Routing coherence (decision ↔ annotation state), bounded confidence and severity values, CLIP signal ranges |
+| C | Routing baseline | Threshold-only routing vs full agent on normalised decisions; Cohen's kappa; workload reduction delta |
+| D | Learning curve | Simulated retrieval quality and library growth over batch order (single-batch caveat noted) |
+| E | Human-agent agreement | Cohen's kappa between agent decisions and `review_actions.json`; requires human review file |
+| F | OOD baseline | CLIP confidence flag (below cohort mean → review) vs full agent; kappa comparison |
+| G | Failure tag coverage | Per-tag counts and routing distributions across all 7 taxonomy tags; co-occurrence matrix; LLM faithfulness — override rate comparing rule-based tag assignment to final `failure_diagnosis.tags`; geometry type sub-section (OOD / BOUNDARY / AMBIGUOUS) |
+| H | Signal discrimination | Mann-Whitney U with Bonferroni correction on 8 signals (4 CLIP + 4 interpretability) against novel-failure routing; rank-biserial effect sizes |
+| I | Confidence calibration | Confidence distribution across 10 equal-width bins; dominance flag (≥80% share one value); low-variance flag |
+| J | Tag signal traceability | Directional hypothesis tests linking signals to tags (e.g. high `mean_neighbour_distance` → OOD_FAILURE); separate tag-level and geometry-level sections; LLM-only tags flagged as non-testable |
+| K | Retrieval quality | `top_failure_similarity` distribution by route (rag_diagnosis vs novel_failure); Mann-Whitney test of known vs novel similarity separation |
 
 ---
 
@@ -318,7 +358,7 @@ Outputs go to `evaluation_outputs/` (PNG plots, JSON results, `evaluation_report
 swegp/
 ├── config.py                        # Central config
 ├── schemas.py                       # Data models + failure taxonomy (v2.0)
-├── imagenet_a_loader.py             # ImageNet-A download + metadata builder
+├── imagenet_loader.py               # ImageNet-A dataset sampling + metadata builder
 ├── inspect_results.py               # Quick pipeline result summary script
 ├── pipeline.py                      # Pipeline coordinator
 ├── pipeline_audit.py                # Per-image: Layer 1 + Layer 2
@@ -364,11 +404,12 @@ swegp/
 │   └── evaluation/                  # Metrics, baselines, comparison harness
 │
 ├── evaluation/
-│   ├── distribution_eval.py         # Failure mode distribution analysis
-│   ├── geometry_eval.py             # Geometry evaluation
-│   ├── probe_eval.py                # Probe quality evaluation
-│   ├── sensitivity_eval.py          # Threshold sensitivity analysis
-│   └── run_all.py                   # Full interpretability evaluation
+│   ├── probe_eval.py                # Layer probe accuracy + random baseline (Layer 1 interpretability)
+│   ├── geometry_eval.py             # Signal profiles per geometry type + class distribution
+│   ├── distribution_eval.py         # Descriptive statistics: failures vs successes
+│   ├── sensitivity_eval.py          # OOD/BOUNDARY threshold sensitivity sweeps
+│   ├── agent_eval.py                # Agentic pipeline evaluation (Layers A–K)
+│   └── run_all.py                   # Full evaluation runner (interpretability + agent pipeline)
 │
 └── tests/
     ├── test_pipeline.py             # Full pipeline component tests

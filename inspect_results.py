@@ -22,7 +22,7 @@ def main():
     summary = data.get("summary", {})
 
     print(f"\n{'='*55}")
-    print(f"  PRISM — Batch Results Summary")
+    print(f"  Batch Results Summary")
     print(f"{'='*55}")
     print(f"  Total images   : {summary.get('total', len(results))}")
     print(f"  Failures       : {summary.get('failures', '?')}")
@@ -42,8 +42,7 @@ def main():
     route_counts = Counter(r.get("route", "unknown") for r in failures)
     for route, count in sorted(route_counts.items(), key=lambda x: -x[1]):
         pct = count / len(failures) * 100 if failures else 0
-        bar = "█" * int(pct / 3)
-        print(f"  {route:<22} {count:>4}  ({pct:.1f}%)  {bar}")
+        print(f"  {route:<22} {count:>4}  ({pct:.1f}%)")
 
     # ----------------------------------------------------------------
     # Agent decision breakdown

@@ -139,8 +139,8 @@ def boundary_threshold_sweep(
 
 # Results
 
-def print_ood_sweep(rows: list[dict], current_threshold: float = 0.50) -> None:
-    print("\n=== OOD THRESHOLD SENSITIVITY (BOUNDARY threshold fixed at 0.30) ===\n")
+def print_ood_sweep(rows: list[dict], current_threshold: float = 0.50, fixed_boundary: float = 0.30) -> None:
+    print(f"\n=== OOD THRESHOLD SENSITIVITY (BOUNDARY threshold fixed at {fixed_boundary:.2f}) ===\n")
     print(f"{'OOD threshold':>15} {'% OOD':>8} {'% BOUNDARY':>12} {'% AMBIGUOUS':>13} {'n OOD':>7} {'n BOUNDARY':>11}")
     print("-" * 70)
     for r in rows:
@@ -156,8 +156,8 @@ def print_ood_sweep(rows: list[dict], current_threshold: float = 0.50) -> None:
         )
 
 
-def print_boundary_sweep(rows: list[dict], current_threshold: float = 0.30) -> None:
-    print("\n=== BOUNDARY PURITY THRESHOLD SENSITIVITY (OOD threshold fixed at 0.50) ===\n")
+def print_boundary_sweep(rows: list[dict], current_threshold: float = 0.30, fixed_ood: float = 0.50) -> None:
+    print(f"\n=== BOUNDARY PURITY THRESHOLD SENSITIVITY (OOD threshold fixed at {fixed_ood:.2f}) ===\n")
     print(f"{'BD threshold':>14} {'Purity cutoff':>14} {'% OOD':>8} {'% BOUNDARY':>12} {'% AMBIGUOUS':>13}")
     print("-" * 63)
     for r in rows:
@@ -174,7 +174,7 @@ def print_boundary_sweep(rows: list[dict], current_threshold: float = 0.30) -> N
 
 # Plots
 
-def _plot_ood_sweep(rows: list[dict], output_dir: str, current_ood: float = 0.50) -> str:
+def _plot_ood_sweep(rows: list[dict], output_dir: str, current_ood: float = 0.50, current_boundary: float = 0.30) -> str:
     import matplotlib.pyplot as plt
 
     thresholds = [r["ood_threshold"] for r in rows]
@@ -187,10 +187,10 @@ def _plot_ood_sweep(rows: list[dict], output_dir: str, current_ood: float = 0.50
     ax.plot(thresholds, pct_bd, "s-", color="steelblue", label="BOUNDARY %", linewidth=2, markersize=5)
     ax.plot(thresholds, pct_amb, "^--", color="goldenrod", label="AMBIGUOUS %", linewidth=1.5, markersize=4, alpha=0.8)
 
-    ax.axvline(current_ood, color="gray", linestyle=":", linewidth=1.5, label=f"Current threshold ({current_ood})")
+    ax.axvline(current_ood, color="gray", linestyle=":", linewidth=1.5, label=f"Current OOD threshold ({current_ood})")
     ax.set_xlabel("OOD Distance Threshold", fontsize=12)
     ax.set_ylabel("% of Failures", fontsize=12)
-    ax.set_title("Sensitivity of OOD / BOUNDARY Split to OOD Threshold\n(BOUNDARY purity threshold fixed at 0.30)", fontsize=12)
+    ax.set_title(f"OOD / BOUNDARY Split Sensitivity to OOD Threshold\n(BOUNDARY purity threshold fixed at {current_boundary:.2f})", fontsize=12)
     ax.legend(fontsize=10)
     ax.grid(alpha=0.3)
     ax.set_ylim(-5, 105)
@@ -206,7 +206,7 @@ def _plot_ood_sweep(rows: list[dict], output_dir: str, current_ood: float = 0.50
     return path
 
 
-def _plot_boundary_sweep(rows: list[dict], output_dir: str, current_bd: float = 0.30) -> str:
+def _plot_boundary_sweep(rows: list[dict], output_dir: str, current_bd: float = 0.30, current_ood: float = 0.50) -> str:
     import matplotlib.pyplot as plt
 
     thresholds = [r["boundary_threshold"] for r in rows]
@@ -219,10 +219,10 @@ def _plot_boundary_sweep(rows: list[dict], output_dir: str, current_bd: float = 
     ax.plot(thresholds, pct_bd, "s-", color="steelblue", label="BOUNDARY %", linewidth=2, markersize=5)
     ax.plot(thresholds, pct_amb, "^--", color="goldenrod", label="AMBIGUOUS %", linewidth=1.5, markersize=4, alpha=0.8)
 
-    ax.axvline(current_bd, color="gray", linestyle=":", linewidth=1.5, label=f"Current threshold ({current_bd})")
+    ax.axvline(current_bd, color="gray", linestyle=":", linewidth=1.5, label=f"Current BOUNDARY threshold ({current_bd})")
     ax.set_xlabel("BOUNDARY Purity Threshold", fontsize=12)
     ax.set_ylabel("% of Failures", fontsize=12)
-    ax.set_title("Sensitivity of OOD / BOUNDARY Split to BOUNDARY Threshold\n(OOD distance threshold fixed at 0.50)", fontsize=12)
+    ax.set_title(f"OOD / BOUNDARY Split Sensitivity to BOUNDARY Threshold\n(OOD distance threshold fixed at {current_ood:.2f})", fontsize=12)
     ax.legend(fontsize=10)
     ax.grid(alpha=0.3)
     ax.set_ylim(-5, 105)
@@ -243,6 +243,8 @@ def _plot_2d_heatmap(
     ood_range: np.ndarray,
     boundary_range: np.ndarray,
     output_dir: str,
+    current_ood: float = 0.50,
+    current_bd: float = 0.30,
 ) -> str:
     """2D heatmap: OOD % as function of both thresholds simultaneously."""
     import matplotlib.pyplot as plt
@@ -267,7 +269,7 @@ def _plot_2d_heatmap(
     ax.set_xlabel("BOUNDARY Purity Threshold", fontsize=11)
     ax.set_ylabel("OOD Distance Threshold", fontsize=11)
     ax.set_title("OOD % as Function of Both Thresholds", fontsize=12)
-    ax.plot(0.30, 0.50, "w*", markersize=14, label="Current thresholds", markeredgecolor="black")
+    ax.plot(current_bd, current_ood, "w*", markersize=14, label=f"Current thresholds ({current_ood:.2f}, {current_bd:.2f})", markeredgecolor="black")
     ax.legend(fontsize=10)
 
     os.makedirs(output_dir, exist_ok=True)
@@ -285,8 +287,15 @@ def _save_results(
     ood_rows: list[dict],
     boundary_rows: list[dict],
     output_dir: str,
+    current_ood: float = 0.50,
+    current_boundary: float = 0.30,
 ) -> None:
-    out = {"ood_sweep": ood_rows, "boundary_sweep": boundary_rows}
+    out = {
+        "current_ood_threshold":      current_ood,
+        "current_boundary_threshold": current_boundary,
+        "ood_sweep":      ood_rows,
+        "boundary_sweep": boundary_rows,
+    }
     os.makedirs(output_dir, exist_ok=True)
     path = os.path.join(output_dir, "sensitivity_eval_results.json")
     with open(path, "w") as f:
@@ -322,14 +331,23 @@ def main(argv: list[str] | None = None) -> None:
 
     print(f"{len(geom)} failures with geometry signals.")
 
+    # Read actual thresholds from config so the "current" marker is accurate
+    try:
+        import config as _cfg
+        current_ood      = float(getattr(_cfg, "OOD_DISTANCE_THRESHOLD",      0.50))
+        current_boundary = float(getattr(_cfg, "BOUNDARY_DISTANCE_THRESHOLD", 0.30))
+    except ImportError:
+        current_ood, current_boundary = 0.50, 0.30
+    print(f"Current thresholds from config: OOD={current_ood}, BOUNDARY={current_boundary}")
+
     ood_range = np.linspace(0.30, 0.70, args.ood_steps)
     boundary_range = np.linspace(0.10, 0.50, args.boundary_steps)
 
-    ood_rows = ood_threshold_sweep(geom, ood_range, fixed_boundary=0.30)
-    print_ood_sweep(ood_rows, current_threshold=0.50)
+    ood_rows = ood_threshold_sweep(geom, ood_range, fixed_boundary=current_boundary)
+    print_ood_sweep(ood_rows, current_threshold=current_ood, fixed_boundary=current_boundary)
 
-    boundary_rows = boundary_threshold_sweep(geom, boundary_range, fixed_ood=0.50)
-    print_boundary_sweep(boundary_rows, current_threshold=0.30)
+    boundary_rows = boundary_threshold_sweep(geom, boundary_range, fixed_ood=current_ood)
+    print_boundary_sweep(boundary_rows, current_threshold=current_boundary, fixed_ood=current_ood)
 
     # Interpretation
     print()
@@ -350,13 +368,15 @@ def main(argv: list[str] | None = None) -> None:
         print("  → LOW sensitivity: OOD/BOUNDARY split is stable across threshold range.")
 
     try:
-        _plot_ood_sweep(ood_rows, args.output_dir)
-        _plot_boundary_sweep(boundary_rows, args.output_dir)
-        _plot_2d_heatmap(geom, ood_range, boundary_range, args.output_dir)
+        _plot_ood_sweep(ood_rows, args.output_dir, current_ood=current_ood, current_boundary=current_boundary)
+        _plot_boundary_sweep(boundary_rows, args.output_dir, current_bd=current_boundary, current_ood=current_ood)
+        _plot_2d_heatmap(geom, ood_range, boundary_range, args.output_dir,
+                         current_ood=current_ood, current_bd=current_boundary)
     except ImportError:
         print("matplotlib not available — skipping plots.")
 
-    _save_results(ood_rows, boundary_rows, args.output_dir)
+    _save_results(ood_rows, boundary_rows, args.output_dir,
+                  current_ood=current_ood, current_boundary=current_boundary)
 
 
 if __name__ == "__main__":
