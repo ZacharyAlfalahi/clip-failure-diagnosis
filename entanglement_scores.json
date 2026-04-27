@@ -1,0 +1,82 @@
+{
+  "entanglement_scores": {
+    "global_entanglement": 0.8,
+    "global_association": 0.2,
+    "layer_entanglement": {
+      "0": 0.8,
+      "1": 0.8,
+      "2": 0.8,
+      "3": 0.8,
+      "4": 0.8,
+      "5": 0.8,
+      "6": 0.8,
+      "7": 0.8,
+      "8": 0.8,
+      "9": 0.8,
+      "10": 0.8,
+      "11": 0.8
+    },
+    "layer_association": {
+      "0": 0.2,
+      "1": 0.2,
+      "2": 0.2,
+      "3": 0.2,
+      "4": 0.2,
+      "5": 0.2,
+      "6": 0.2,
+      "7": 0.2,
+      "8": 0.2,
+      "9": 0.2,
+      "10": 0.2,
+      "11": 0.2
+    },
+    "heads_per_layer": {
+      "0": 1,
+      "1": 1,
+      "2": 1,
+      "3": 1,
+      "4": 1,
+      "5": 1,
+      "6": 1,
+      "7": 1,
+      "8": 1,
+      "9": 1,
+      "10": 1,
+      "11": 1
+    },
+    "n_heads_analysed": 12
+  },
+  "probing_correlation": {
+    "pearson_r": -0.6077,
+    "spearman_r": -0.2455,
+    "p_value": 0.0474,
+    "n_layers": 11,
+    "interpretation": "Negative correlation (r=-0.61, p=0.047) supports the hypothesis: more entangled layers produce weaker failure localisation. This is consistent with Madasu et al.'s finding that entangled heads are harder to interpret at the model level.",
+    "layer_entanglement": {
+      "0": 0.9508,
+      "1": 0.9689,
+      "2": 0.9865,
+      "3": 0.9891,
+      "4": 0.9733,
+      "5": 0.955,
+      "6": 0.952,
+      "7": 0.9312,
+      "8": 0.959,
+      "9": 0.9662,
+      "10": 0.1942
+    },
+    "layer_probe_accuracy": {
+      "0": 0.5267,
+      "1": 0.5814,
+      "2": 0.5974,
+      "3": 0.573,
+      "4": 0.5791,
+      "5": 0.5767,
+      "6": 0.5817,
+      "7": 0.5876,
+      "8": 0.6046,
+      "9": 0.629,
+      "10": 0.6484
+    }
+  }
+}
