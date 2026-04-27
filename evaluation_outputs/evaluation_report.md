@@ -401,6 +401,10 @@ Always co-occurring pairs: (OOD_FAILURE + FINE_GRAINED_CONFUSION)
 
 
 ---
+## 6. Performance Evaluation
+_performance_eval_results.json not found. Run `python -m evaluation.performance_eval` to generate._
+
+---
 ## Figures
 
 ![Layer-wise probe accuracy vs random Gaussian baseline](plots/probe_accuracy_curve.png)
