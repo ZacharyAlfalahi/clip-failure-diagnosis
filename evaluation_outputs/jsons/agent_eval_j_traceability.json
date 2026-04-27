@@ -1,0 +1,373 @@
+{
+  "n_total": 1000,
+  "n_failure": 589,
+  "n_with_signals": 589,
+  "n_missing_signals": 0,
+  "tag_hypotheses": {
+    "mean_neighbour_distance": [
+      "OOD_FAILURE",
+      "higher_in_tagged"
+    ],
+    "neighbourhood_purity": [
+      "BOUNDARY_FAILURE",
+      "lower_in_tagged"
+    ],
+    "clip_confidence": [
+      "ZERO_SHOT_CONFUSION",
+      "lower_in_tagged"
+    ],
+    "clip_entropy": [
+      "ZERO_SHOT_CONFUSION",
+      "higher_in_tagged"
+    ],
+    "clip_neighbourhood_purity": [
+      "FINE_GRAINED_CONFUSION",
+      "lower_in_tagged"
+    ]
+  },
+  "tag_results": {
+    "mean_neighbour_distance": {
+      "tag": "OOD_FAILURE",
+      "n_target": 154,
+      "n_other": 435,
+      "target_stats": {
+        "n": 154,
+        "mean": 0.3966,
+        "std": 0.0418,
+        "min": 0.3503,
+        "median": 0.3823,
+        "max": 0.5196
+      },
+      "other_stats": {
+        "n": 435,
+        "mean": 0.2671,
+        "std": 0.0479,
+        "min": 0.1653,
+        "median": 0.2655,
+        "max": 0.3495
+      },
+      "u_statistic": 66990.0,
+      "p_value_raw": 0.0,
+      "p_value_corrected": 0.0,
+      "rank_biserial_r": 1.0,
+      "effect_size_label": "large",
+      "observed_direction": "higher_in_tagged",
+      "expected_direction": "higher_in_tagged",
+      "significant_corrected": true,
+      "hypothesis_outcome": "confirmed",
+      "computable": true
+    },
+    "neighbourhood_purity": {
+      "tag": "BOUNDARY_FAILURE",
+      "n_target": 435,
+      "n_other": 154,
+      "target_stats": {
+        "n": 435,
+        "mean": 0.0495,
+        "std": 0.037,
+        "min": 0.0,
+        "median": 0.0416,
+        "max": 0.2173
+      },
+      "other_stats": {
+        "n": 154,
+        "mean": 0.0288,
+        "std": 0.0269,
+        "min": 0.0,
+        "median": 0.0195,
+        "max": 0.1912
+      },
+      "u_statistic": 47978.5,
+      "p_value_raw": 0.0,
+      "p_value_corrected": 0.0,
+      "rank_biserial_r": 0.4324,
+      "effect_size_label": "medium",
+      "observed_direction": "higher_in_tagged",
+      "expected_direction": "lower_in_tagged",
+      "significant_corrected": true,
+      "hypothesis_outcome": "reversed",
+      "computable": true
+    },
+    "clip_confidence": {
+      "tag": "ZERO_SHOT_CONFUSION",
+      "n_target": 221,
+      "n_other": 368,
+      "target_stats": {
+        "n": 221,
+        "mean": 0.1697,
+        "std": 0.0524,
+        "min": 0.0601,
+        "median": 0.1746,
+        "max": 0.2496
+      },
+      "other_stats": {
+        "n": 368,
+        "mean": 0.5025,
+        "std": 0.2087,
+        "min": 0.2502,
+        "median": 0.4351,
+        "max": 0.9936
+      },
+      "u_statistic": 0.0,
+      "p_value_raw": 0.0,
+      "p_value_corrected": 0.0,
+      "rank_biserial_r": -1.0,
+      "effect_size_label": "large",
+      "observed_direction": "lower_in_tagged",
+      "expected_direction": "lower_in_tagged",
+      "significant_corrected": true,
+      "hypothesis_outcome": "confirmed",
+      "computable": true
+    },
+    "clip_entropy": {
+      "tag": "ZERO_SHOT_CONFUSION",
+      "n_target": 221,
+      "n_other": 368,
+      "target_stats": {
+        "n": 221,
+        "mean": 4.9118,
+        "std": 0.6239,
+        "min": 3.1389,
+        "median": 4.909,
+        "max": 6.4478
+      },
+      "other_stats": {
+        "n": 368,
+        "mean": 3.0264,
+        "std": 1.2374,
+        "min": 0.0856,
+        "median": 3.2559,
+        "max": 5.193
+      },
+      "u_statistic": 75750.0,
+      "p_value_raw": 0.0,
+      "p_value_corrected": 0.0,
+      "rank_biserial_r": 0.8628,
+      "effect_size_label": "large",
+      "observed_direction": "higher_in_tagged",
+      "expected_direction": "higher_in_tagged",
+      "significant_corrected": true,
+      "hypothesis_outcome": "confirmed",
+      "computable": true
+    },
+    "clip_neighbourhood_purity": {
+      "tag": "FINE_GRAINED_CONFUSION",
+      "n_target": 154,
+      "n_other": 435,
+      "target_stats": {
+        "n": 154,
+        "mean": 0.0288,
+        "std": 0.0269,
+        "min": 0.0,
+        "median": 0.0195,
+        "max": 0.1912
+      },
+      "other_stats": {
+        "n": 435,
+        "mean": 0.0495,
+        "std": 0.037,
+        "min": 0.0,
+        "median": 0.0416,
+        "max": 0.2173
+      },
+      "u_statistic": 18993.5,
+      "p_value_raw": 0.0,
+      "p_value_corrected": 0.0,
+      "rank_biserial_r": -0.4329,
+      "effect_size_label": "medium",
+      "observed_direction": "lower_in_tagged",
+      "expected_direction": "lower_in_tagged",
+      "significant_corrected": true,
+      "hypothesis_outcome": "confirmed",
+      "computable": true
+    }
+  },
+  "tag_confirmed": [
+    "mean_neighbour_distance",
+    "clip_confidence",
+    "clip_entropy",
+    "clip_neighbourhood_purity"
+  ],
+  "tag_direction_only": [],
+  "tag_reversed": [
+    "neighbourhood_purity"
+  ],
+  "tag_absent": [],
+  "llm_only_tags": {
+    "LOW_TEXTURE_REGION": {
+      "assignment": "llm_only",
+      "count": 0,
+      "note": "No computable signal trigger defined for LOW_TEXTURE_REGION. Tag is assigned by the LLM based on causal reasoning; signal traceability cannot be evaluated without a domain-specific signal (e.g. texture detector for LOW_TEXTURE_REGION)."
+    },
+    "SCALE_MISMATCH": {
+      "assignment": "llm_only",
+      "count": 0,
+      "note": "No computable signal trigger defined for SCALE_MISMATCH. Tag is assigned by the LLM based on causal reasoning; signal traceability cannot be evaluated without a domain-specific signal (e.g. texture detector for LOW_TEXTURE_REGION)."
+    },
+    "LIGHTING_EXTREME": {
+      "assignment": "llm_only",
+      "count": 0,
+      "note": "No computable signal trigger defined for LIGHTING_EXTREME. Tag is assigned by the LLM based on causal reasoning; signal traceability cannot be evaluated without a domain-specific signal (e.g. texture detector for LOW_TEXTURE_REGION)."
+    }
+  },
+  "geo_hypotheses": {
+    "mean_neighbour_distance": [
+      "OOD",
+      "higher_in_target"
+    ],
+    "neighbourhood_purity": [
+      "BOUNDARY",
+      "lower_in_target"
+    ],
+    "clip_entropy": [
+      "BOUNDARY",
+      "higher_in_target"
+    ],
+    "clip_confidence": [
+      "OOD",
+      "lower_in_target"
+    ]
+  },
+  "geo_results": {
+    "mean_neighbour_distance": {
+      "target_type": "OOD",
+      "n_target": 154,
+      "n_other": 435,
+      "target_stats": {
+        "n": 154,
+        "mean": 0.3966,
+        "std": 0.0418,
+        "min": 0.3503,
+        "median": 0.3823,
+        "max": 0.5196
+      },
+      "other_stats": {
+        "n": 435,
+        "mean": 0.2671,
+        "std": 0.0479,
+        "min": 0.1653,
+        "median": 0.2655,
+        "max": 0.3495
+      },
+      "u_statistic": 66990.0,
+      "p_value_raw": 0.0,
+      "p_value_corrected": 0.0,
+      "rank_biserial_r": 1.0,
+      "effect_size_label": "large",
+      "observed_direction": "higher_in_tagged",
+      "expected_direction": "higher_in_target",
+      "significant_corrected": true,
+      "hypothesis_outcome": "reversed",
+      "computable": true
+    },
+    "neighbourhood_purity": {
+      "target_type": "BOUNDARY",
+      "n_target": 435,
+      "n_other": 154,
+      "target_stats": {
+        "n": 435,
+        "mean": 0.0495,
+        "std": 0.037,
+        "min": 0.0,
+        "median": 0.0416,
+        "max": 0.2173
+      },
+      "other_stats": {
+        "n": 154,
+        "mean": 0.0288,
+        "std": 0.0269,
+        "min": 0.0,
+        "median": 0.0195,
+        "max": 0.1912
+      },
+      "u_statistic": 47978.5,
+      "p_value_raw": 0.0,
+      "p_value_corrected": 0.0,
+      "rank_biserial_r": 0.4324,
+      "effect_size_label": "medium",
+      "observed_direction": "higher_in_tagged",
+      "expected_direction": "lower_in_target",
+      "significant_corrected": true,
+      "hypothesis_outcome": "reversed",
+      "computable": true
+    },
+    "clip_entropy": {
+      "target_type": "BOUNDARY",
+      "n_target": 435,
+      "n_other": 154,
+      "target_stats": {
+        "n": 435,
+        "mean": 3.7309,
+        "std": 1.3416,
+        "min": 0.0856,
+        "median": 3.99,
+        "max": 6.1505
+      },
+      "other_stats": {
+        "n": 154,
+        "mean": 3.742,
+        "std": 1.5235,
+        "min": 0.1619,
+        "median": 4.1552,
+        "max": 6.4478
+      },
+      "u_statistic": 32596.0,
+      "p_value_raw": 0.620542,
+      "p_value_corrected": 1.0,
+      "rank_biserial_r": -0.0268,
+      "effect_size_label": "negligible",
+      "observed_direction": "lower_in_tagged",
+      "expected_direction": "higher_in_target",
+      "significant_corrected": false,
+      "hypothesis_outcome": "absent",
+      "computable": true
+    },
+    "clip_confidence": {
+      "target_type": "OOD",
+      "n_target": 154,
+      "n_other": 435,
+      "target_stats": {
+        "n": 154,
+        "mean": 0.399,
+        "std": 0.2495,
+        "min": 0.0639,
+        "median": 0.3319,
+        "max": 0.9856
+      },
+      "other_stats": {
+        "n": 435,
+        "mean": 0.3701,
+        "std": 0.2262,
+        "min": 0.0601,
+        "median": 0.3107,
+        "max": 0.9936
+      },
+      "u_statistic": 35196.0,
+      "p_value_raw": 0.348762,
+      "p_value_corrected": 1.0,
+      "rank_biserial_r": 0.0508,
+      "effect_size_label": "negligible",
+      "observed_direction": "higher_in_tagged",
+      "expected_direction": "lower_in_target",
+      "significant_corrected": false,
+      "hypothesis_outcome": "absent",
+      "computable": true
+    }
+  },
+  "geo_group_sizes": {
+    "OOD": 154,
+    "BOUNDARY": 435,
+    "AMBIGUOUS": 0
+  },
+  "geo_confirmed": [],
+  "geo_direction_only": [],
+  "geo_reversed": [
+    "mean_neighbour_distance",
+    "neighbourhood_purity"
+  ],
+  "geo_absent": [
+    "clip_entropy",
+    "clip_confidence"
+  ],
+  "note": "Tag-level: 4 confirmed, 0 direction-only, 1 reversed, 0 absent (5 hypotheses, Bonferroni n=5). Geo-level: 0 confirmed, 0 direction-only, 2 reversed, 2 absent (4 hypotheses). LLM-only tags (['LIGHTING_EXTREME', 'LOW_TEXTURE_REGION', 'SCALE_MISMATCH']) have no testable signal hypothesis."
+}

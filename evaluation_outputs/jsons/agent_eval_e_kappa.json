@@ -1,0 +1,10 @@
+{
+  "kappa": null,
+  "n_paired": 0,
+  "n_actions_loaded": 0,
+  "agreement_rate": null,
+  "confusion_matrix": {},
+  "interpretation": "no data",
+  "status": "no_labels",
+  "message": "No review actions loaded. Populate review_actions.json via the dashboard, then re-run with --reviews review_actions.json."
+}

@@ -1,0 +1,8 @@
+{
+  "n_violations": 0,
+  "n_errors": 0,
+  "n_warnings": 0,
+  "pass": true,
+  "violations": [],
+  "note": "0 errors, 0 warnings across 1000 records. Errors indicate definitive schema violations; warnings indicate surprising but not impossible states (e.g. post-review annotation transitions)."
+}

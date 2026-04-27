@@ -1,0 +1,104 @@
+{
+  "n_total": 1000,
+  "n_with_retrieval_data": 589,
+  "max_similarity": {
+    "n": 589,
+    "mean": 0.7331,
+    "std": 0.0887,
+    "min": 0.0,
+    "median": 0.7429,
+    "max": 0.9145
+  },
+  "by_route": {
+    "known_failure": {
+      "n": 35,
+      "mean_max_sim": {
+        "n": 35,
+        "mean": 0.8713,
+        "std": 0.0165,
+        "min": 0.8512,
+        "median": 0.8651,
+        "max": 0.9145
+      }
+    },
+    "novel_failure": {
+      "n": 1,
+      "mean_max_sim": {
+        "n": 1,
+        "mean": 0.0,
+        "std": 0.0,
+        "min": 0.0,
+        "median": 0.0,
+        "max": 0.0
+      }
+    },
+    "rag_diagnosis": {
+      "n": 553,
+      "mean_max_sim": {
+        "n": 553,
+        "mean": 0.7257,
+        "std": 0.0783,
+        "min": 0.4258,
+        "median": 0.7385,
+        "max": 0.8472
+      }
+    }
+  },
+  "by_geometry_type": {
+    "BOUNDARY": {
+      "n": 435,
+      "mean": 0.7666,
+      "std": 0.0695,
+      "min": 0.0,
+      "median": 0.7685,
+      "max": 0.9145
+    },
+    "OOD": {
+      "n": 154,
+      "mean": 0.6387,
+      "std": 0.066,
+      "min": 0.4258,
+      "median": 0.6471,
+      "max": 0.7985
+    }
+  },
+  "by_routing_decision": {
+    "auto_failure_tag": {
+      "n": 172,
+      "mean": 0.7774,
+      "std": 0.0638,
+      "min": 0.5617,
+      "median": 0.7871,
+      "max": 0.9145
+    },
+    "novel_failure_review": {
+      "n": 1,
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "median": 0.0,
+      "max": 0.0
+    },
+    "send_to_review": {
+      "n": 416,
+      "mean": 0.7166,
+      "std": 0.0842,
+      "min": 0.4258,
+      "median": 0.7226,
+      "max": 0.8989
+    }
+  },
+  "known_vs_novel_similarity": {
+    "n_known": 553,
+    "n_novel": 1,
+    "mann_whitney": {
+      "u_statistic": 553.0,
+      "p_value_raw": 0.0843829893344544,
+      "rank_biserial_r": 1.0,
+      "computable": true,
+      "note": ""
+    },
+    "note": "Tests whether known_failure retrievals (high similarity = history match) have significantly higher similarity scores than novel_failure_review records (expected: known failures should retrieve closer neighbours)."
+  },
+  "note": "589 records have retrieval data. Mean max_similarity=0.7331. Routing via history match (known_failure) expected to show higher similarity than novel failures."
+}

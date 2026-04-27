@@ -1,0 +1,133 @@
+{
+  "signal_profiles": {
+    "OOD": {
+      "neighbourhood_purity": {
+        "n": 154,
+        "mean": 0.0288,
+        "std": 0.0269
+      },
+      "mean_neighbour_distance": {
+        "n": 154,
+        "mean": 0.3966,
+        "std": 0.0418
+      },
+      "local_density": {
+        "n": 154,
+        "mean": 2.5467,
+        "std": 0.2418
+      },
+      "clip_confidence": {
+        "n": 154,
+        "mean": 0.399,
+        "std": 0.2495
+      },
+      "clip_entropy": {
+        "n": 154,
+        "mean": 3.742,
+        "std": 1.5235
+      }
+    },
+    "BOUNDARY": {
+      "neighbourhood_purity": {
+        "n": 435,
+        "mean": 0.0495,
+        "std": 0.037
+      },
+      "mean_neighbour_distance": {
+        "n": 435,
+        "mean": 0.2671,
+        "std": 0.0479
+      },
+      "local_density": {
+        "n": 435,
+        "mean": 3.8708,
+        "std": 0.7213
+      },
+      "clip_confidence": {
+        "n": 435,
+        "mean": 0.3701,
+        "std": 0.2262
+      },
+      "clip_entropy": {
+        "n": 435,
+        "mean": 3.7309,
+        "std": 1.3416
+      }
+    },
+    "AMBIGUOUS": {
+      "neighbourhood_purity": null,
+      "mean_neighbour_distance": null,
+      "local_density": null,
+      "clip_confidence": null,
+      "clip_entropy": null
+    }
+  },
+  "separation_tests": {
+    "neighbourhood_purity": {
+      "U": 19011.5,
+      "p": 1.3530806323086432e-15,
+      "significant": true
+    },
+    "mean_neighbour_distance": {
+      "U": 66990.0,
+      "p": 4.681113859679967e-76,
+      "significant": true
+    },
+    "clip_confidence": {
+      "U": 35196.0,
+      "p": 0.34876224947562584,
+      "significant": false
+    },
+    "clip_entropy": {
+      "U": 34394.0,
+      "p": 0.6205417780639347,
+      "significant": false
+    }
+  },
+  "class_counts": {
+    "BOUNDARY": {
+      "class 7734744": 16,
+      "class 2356798": 15,
+      "lobster": 15,
+      "class 2346627": 13,
+      "flatworm": 12,
+      "pelican": 11,
+      "horseshoe crab": 9,
+      "class 2445715": 9,
+      "heron": 8,
+      "lizard": 8,
+      "junco": 8,
+      "class 2325366": 8,
+      "ant": 7,
+      "class 2281787": 7,
+      "class 1687978": 7,
+      "class 9229709": 7,
+      "grasshopper": 6,
+      "puffer fish": 6,
+      "lynx": 6,
+      "centipede": 6
+    },
+    "OOD": {
+      "shovel": 5,
+      "pineapple": 4,
+      "class 3291819": 4,
+      "tobacco shop": 4,
+      "class 7697537": 4,
+      "chocolate sauce": 3,
+      "class 3355925": 3,
+      "teddy bear": 3,
+      "streetcar": 3,
+      "class 3444034": 3,
+      "class 7714990": 3,
+      "class 3255030": 3,
+      "Windsor tie": 3,
+      "shoe shop": 3,
+      "missile": 3,
+      "hay bale": 3,
+      "submarine": 3,
+      "class 2676566": 3,
+      "ski": 3,
+      "typewriter": 3
+    }
+  }
+}

@@ -1,0 +1,908 @@
+{
+  "n_total": 1000,
+  "n_failure_candidates": 589,
+  "taxonomy": [
+    "OOD_FAILURE",
+    "BOUNDARY_FAILURE",
+    "ZERO_SHOT_CONFUSION",
+    "FINE_GRAINED_CONFUSION",
+    "SCALE_MISMATCH",
+    "LOW_TEXTURE_REGION",
+    "LIGHTING_EXTREME"
+  ],
+  "n_with_any_tag": 589,
+  "tagging_rate": 1.0,
+  "per_tag": {
+    "OOD_FAILURE": {
+      "count": 154,
+      "fraction": 0.2615,
+      "present": true,
+      "assignment": "rule_based",
+      "routing_distribution": {
+        "send_to_review": 139,
+        "auto_accept": 15
+      }
+    },
+    "BOUNDARY_FAILURE": {
+      "count": 435,
+      "fraction": 0.7385,
+      "present": true,
+      "assignment": "rule_based",
+      "routing_distribution": {
+        "send_to_review": 278,
+        "auto_accept": 157
+      }
+    },
+    "ZERO_SHOT_CONFUSION": {
+      "count": 221,
+      "fraction": 0.3752,
+      "present": true,
+      "assignment": "rule_based",
+      "routing_distribution": {
+        "send_to_review": 160,
+        "auto_accept": 61
+      }
+    },
+    "FINE_GRAINED_CONFUSION": {
+      "count": 154,
+      "fraction": 0.2615,
+      "present": true,
+      "assignment": "rule_based",
+      "routing_distribution": {
+        "send_to_review": 139,
+        "auto_accept": 15
+      }
+    },
+    "SCALE_MISMATCH": {
+      "count": 0,
+      "fraction": 0.0,
+      "present": false,
+      "assignment": "llm_only",
+      "routing_distribution": {}
+    },
+    "LOW_TEXTURE_REGION": {
+      "count": 0,
+      "fraction": 0.0,
+      "present": false,
+      "assignment": "llm_only",
+      "routing_distribution": {}
+    },
+    "LIGHTING_EXTREME": {
+      "count": 0,
+      "fraction": 0.0,
+      "present": false,
+      "assignment": "llm_only",
+      "routing_distribution": {}
+    }
+  },
+  "absent_tags": [
+    "SCALE_MISMATCH",
+    "LOW_TEXTURE_REGION",
+    "LIGHTING_EXTREME"
+  ],
+  "absent_rule_based": [],
+  "absent_llm_only": [
+    "SCALE_MISMATCH",
+    "LOW_TEXTURE_REGION",
+    "LIGHTING_EXTREME"
+  ],
+  "out_of_vocabulary_tags": [],
+  "co_occurrence_matrix": {
+    "OOD_FAILURE": {
+      "OOD_FAILURE": 154,
+      "BOUNDARY_FAILURE": 0,
+      "ZERO_SHOT_CONFUSION": 55,
+      "FINE_GRAINED_CONFUSION": 154,
+      "SCALE_MISMATCH": 0,
+      "LOW_TEXTURE_REGION": 0,
+      "LIGHTING_EXTREME": 0
+    },
+    "BOUNDARY_FAILURE": {
+      "OOD_FAILURE": 0,
+      "BOUNDARY_FAILURE": 435,
+      "ZERO_SHOT_CONFUSION": 166,
+      "FINE_GRAINED_CONFUSION": 0,
+      "SCALE_MISMATCH": 0,
+      "LOW_TEXTURE_REGION": 0,
+      "LIGHTING_EXTREME": 0
+    },
+    "ZERO_SHOT_CONFUSION": {
+      "OOD_FAILURE": 55,
+      "BOUNDARY_FAILURE": 166,
+      "ZERO_SHOT_CONFUSION": 221,
+      "FINE_GRAINED_CONFUSION": 55,
+      "SCALE_MISMATCH": 0,
+      "LOW_TEXTURE_REGION": 0,
+      "LIGHTING_EXTREME": 0
+    },
+    "FINE_GRAINED_CONFUSION": {
+      "OOD_FAILURE": 154,
+      "BOUNDARY_FAILURE": 0,
+      "ZERO_SHOT_CONFUSION": 55,
+      "FINE_GRAINED_CONFUSION": 154,
+      "SCALE_MISMATCH": 0,
+      "LOW_TEXTURE_REGION": 0,
+      "LIGHTING_EXTREME": 0
+    },
+    "SCALE_MISMATCH": {
+      "OOD_FAILURE": 0,
+      "BOUNDARY_FAILURE": 0,
+      "ZERO_SHOT_CONFUSION": 0,
+      "FINE_GRAINED_CONFUSION": 0,
+      "SCALE_MISMATCH": 0,
+      "LOW_TEXTURE_REGION": 0,
+      "LIGHTING_EXTREME": 0
+    },
+    "LOW_TEXTURE_REGION": {
+      "OOD_FAILURE": 0,
+      "BOUNDARY_FAILURE": 0,
+      "ZERO_SHOT_CONFUSION": 0,
+      "FINE_GRAINED_CONFUSION": 0,
+      "SCALE_MISMATCH": 0,
+      "LOW_TEXTURE_REGION": 0,
+      "LIGHTING_EXTREME": 0
+    },
+    "LIGHTING_EXTREME": {
+      "OOD_FAILURE": 0,
+      "BOUNDARY_FAILURE": 0,
+      "ZERO_SHOT_CONFUSION": 0,
+      "FINE_GRAINED_CONFUSION": 0,
+      "SCALE_MISMATCH": 0,
+      "LOW_TEXTURE_REGION": 0,
+      "LIGHTING_EXTREME": 0
+    }
+  },
+  "always_co_occurring_pairs": [
+    {
+      "tag_a": "OOD_FAILURE",
+      "tag_b": "FINE_GRAINED_CONFUSION",
+      "count": 154,
+      "note": "Always co-occur (154 events). Never seen independently. Cannot evaluate as separate signals on this dataset."
+    }
+  ],
+  "combination_distribution": [
+    {
+      "tags": [
+        "BOUNDARY_FAILURE"
+      ],
+      "count": 269,
+      "fraction": 0.4567
+    },
+    {
+      "tags": [
+        "BOUNDARY_FAILURE",
+        "ZERO_SHOT_CONFUSION"
+      ],
+      "count": 166,
+      "fraction": 0.2818
+    },
+    {
+      "tags": [
+        "FINE_GRAINED_CONFUSION",
+        "OOD_FAILURE"
+      ],
+      "count": 99,
+      "fraction": 0.1681
+    },
+    {
+      "tags": [
+        "FINE_GRAINED_CONFUSION",
+        "OOD_FAILURE",
+        "ZERO_SHOT_CONFUSION"
+      ],
+      "count": 55,
+      "fraction": 0.0934
+    }
+  ],
+  "n_unique_combinations": 4,
+  "signal_profiles_by_tag": {
+    "OOD_FAILURE": {
+      "clip_confidence": {
+        "n": 154,
+        "mean": 0.399,
+        "std": 0.2495,
+        "min": 0.0639,
+        "median": 0.3319,
+        "max": 0.9856
+      },
+      "clip_entropy": {
+        "n": 154,
+        "mean": 3.742,
+        "std": 1.5235,
+        "min": 0.1619,
+        "median": 4.1552,
+        "max": 6.4478
+      },
+      "clip_neighbourhood_purity": {
+        "n": 154,
+        "mean": 0.0288,
+        "std": 0.0269,
+        "min": 0.0,
+        "median": 0.0195,
+        "max": 0.1912
+      },
+      "clip_margin": {
+        "n": 154,
+        "mean": 0.2854,
+        "std": 0.2733,
+        "min": 0.0021,
+        "median": 0.1973,
+        "max": 0.981
+      },
+      "failure_layer": {
+        "n": 150,
+        "mean": 8.4067,
+        "std": 3.0465,
+        "min": 0.0,
+        "median": 10.0,
+        "max": 11.0
+      },
+      "mean_neighbour_distance": {
+        "n": 154,
+        "mean": 0.3966,
+        "std": 0.0418,
+        "min": 0.3503,
+        "median": 0.3823,
+        "max": 0.5196
+      },
+      "neighbourhood_purity": {
+        "n": 154,
+        "mean": 0.0288,
+        "std": 0.0269,
+        "min": 0.0,
+        "median": 0.0195,
+        "max": 0.1912
+      },
+      "local_density": {
+        "n": 154,
+        "mean": 2.5467,
+        "std": 0.2418,
+        "min": 1.9244,
+        "median": 2.6158,
+        "max": 2.8544
+      }
+    },
+    "BOUNDARY_FAILURE": {
+      "clip_confidence": {
+        "n": 435,
+        "mean": 0.3701,
+        "std": 0.2262,
+        "min": 0.0601,
+        "median": 0.3107,
+        "max": 0.9936
+      },
+      "clip_entropy": {
+        "n": 435,
+        "mean": 3.7309,
+        "std": 1.3416,
+        "min": 0.0856,
+        "median": 3.99,
+        "max": 6.1505
+      },
+      "clip_neighbourhood_purity": {
+        "n": 435,
+        "mean": 0.0495,
+        "std": 0.037,
+        "min": 0.0,
+        "median": 0.0416,
+        "max": 0.2173
+      },
+      "clip_margin": {
+        "n": 435,
+        "mean": 0.2374,
+        "std": 0.252,
+        "min": 0.0001,
+        "median": 0.1498,
+        "max": 0.992
+      },
+      "failure_layer": {
+        "n": 320,
+        "mean": 7.5906,
+        "std": 4.0301,
+        "min": 0.0,
+        "median": 10.0,
+        "max": 11.0
+      },
+      "mean_neighbour_distance": {
+        "n": 435,
+        "mean": 0.2671,
+        "std": 0.0479,
+        "min": 0.1653,
+        "median": 0.2655,
+        "max": 0.3495
+      },
+      "neighbourhood_purity": {
+        "n": 435,
+        "mean": 0.0495,
+        "std": 0.037,
+        "min": 0.0,
+        "median": 0.0416,
+        "max": 0.2173
+      },
+      "local_density": {
+        "n": 435,
+        "mean": 3.8708,
+        "std": 0.7213,
+        "min": 2.8616,
+        "median": 3.7668,
+        "max": 6.0492
+      }
+    },
+    "ZERO_SHOT_CONFUSION": {
+      "clip_confidence": {
+        "n": 221,
+        "mean": 0.1697,
+        "std": 0.0524,
+        "min": 0.0601,
+        "median": 0.1746,
+        "max": 0.2496
+      },
+      "clip_entropy": {
+        "n": 221,
+        "mean": 4.9118,
+        "std": 0.6239,
+        "min": 3.1389,
+        "median": 4.909,
+        "max": 6.4478
+      },
+      "clip_neighbourhood_purity": {
+        "n": 221,
+        "mean": 0.0424,
+        "std": 0.0345,
+        "min": 0.0,
+        "median": 0.0314,
+        "max": 0.2173
+      },
+      "clip_margin": {
+        "n": 221,
+        "mean": 0.0493,
+        "std": 0.0433,
+        "min": 0.0001,
+        "median": 0.0375,
+        "max": 0.184
+      },
+      "failure_layer": {
+        "n": 177,
+        "mean": 7.7175,
+        "std": 3.9502,
+        "min": 0.0,
+        "median": 10.0,
+        "max": 11.0
+      },
+      "mean_neighbour_distance": {
+        "n": 221,
+        "mean": 0.2981,
+        "std": 0.0718,
+        "min": 0.1725,
+        "median": 0.2943,
+        "max": 0.4871
+      },
+      "neighbourhood_purity": {
+        "n": 221,
+        "mean": 0.0423,
+        "std": 0.0345,
+        "min": 0.0,
+        "median": 0.0314,
+        "max": 0.2173
+      },
+      "local_density": {
+        "n": 221,
+        "mean": 3.5519,
+        "std": 0.8463,
+        "min": 2.0531,
+        "median": 3.398,
+        "max": 5.7959
+      }
+    },
+    "FINE_GRAINED_CONFUSION": {
+      "clip_confidence": {
+        "n": 154,
+        "mean": 0.399,
+        "std": 0.2495,
+        "min": 0.0639,
+        "median": 0.3319,
+        "max": 0.9856
+      },
+      "clip_entropy": {
+        "n": 154,
+        "mean": 3.742,
+        "std": 1.5235,
+        "min": 0.1619,
+        "median": 4.1552,
+        "max": 6.4478
+      },
+      "clip_neighbourhood_purity": {
+        "n": 154,
+        "mean": 0.0288,
+        "std": 0.0269,
+        "min": 0.0,
+        "median": 0.0195,
+        "max": 0.1912
+      },
+      "clip_margin": {
+        "n": 154,
+        "mean": 0.2854,
+        "std": 0.2733,
+        "min": 0.0021,
+        "median": 0.1973,
+        "max": 0.981
+      },
+      "failure_layer": {
+        "n": 150,
+        "mean": 8.4067,
+        "std": 3.0465,
+        "min": 0.0,
+        "median": 10.0,
+        "max": 11.0
+      },
+      "mean_neighbour_distance": {
+        "n": 154,
+        "mean": 0.3966,
+        "std": 0.0418,
+        "min": 0.3503,
+        "median": 0.3823,
+        "max": 0.5196
+      },
+      "neighbourhood_purity": {
+        "n": 154,
+        "mean": 0.0288,
+        "std": 0.0269,
+        "min": 0.0,
+        "median": 0.0195,
+        "max": 0.1912
+      },
+      "local_density": {
+        "n": 154,
+        "mean": 2.5467,
+        "std": 0.2418,
+        "min": 1.9244,
+        "median": 2.6158,
+        "max": 2.8544
+      }
+    },
+    "SCALE_MISMATCH": {
+      "clip_confidence": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "clip_entropy": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "clip_neighbourhood_purity": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "clip_margin": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "failure_layer": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "mean_neighbour_distance": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "neighbourhood_purity": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "local_density": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      }
+    },
+    "LOW_TEXTURE_REGION": {
+      "clip_confidence": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "clip_entropy": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "clip_neighbourhood_purity": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "clip_margin": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "failure_layer": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "mean_neighbour_distance": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "neighbourhood_purity": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "local_density": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      }
+    },
+    "LIGHTING_EXTREME": {
+      "clip_confidence": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "clip_entropy": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "clip_neighbourhood_purity": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "clip_margin": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "failure_layer": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "mean_neighbour_distance": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "neighbourhood_purity": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "local_density": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      }
+    }
+  },
+  "geometry_types": [
+    "OOD",
+    "BOUNDARY",
+    "AMBIGUOUS"
+  ],
+  "n_with_geometry_type": 589,
+  "per_geometry_type": {
+    "OOD": {
+      "count": 154,
+      "fraction": 0.2615,
+      "present": true,
+      "routing_distribution": {
+        "send_to_review": 139,
+        "auto_accept": 15
+      }
+    },
+    "BOUNDARY": {
+      "count": 435,
+      "fraction": 0.7385,
+      "present": true,
+      "routing_distribution": {
+        "send_to_review": 278,
+        "auto_accept": 157
+      }
+    },
+    "AMBIGUOUS": {
+      "count": 0,
+      "fraction": 0.0,
+      "present": false,
+      "routing_distribution": {}
+    }
+  },
+  "absent_geometry_types": [
+    "AMBIGUOUS"
+  ],
+  "out_of_vocabulary_geo": [],
+  "signal_profiles_by_geometry_type": {
+    "OOD": {
+      "clip_confidence": {
+        "n": 154,
+        "mean": 0.399,
+        "std": 0.2495,
+        "min": 0.0639,
+        "median": 0.3319,
+        "max": 0.9856
+      },
+      "clip_entropy": {
+        "n": 154,
+        "mean": 3.742,
+        "std": 1.5235,
+        "min": 0.1619,
+        "median": 4.1552,
+        "max": 6.4478
+      },
+      "clip_neighbourhood_purity": {
+        "n": 154,
+        "mean": 0.0288,
+        "std": 0.0269,
+        "min": 0.0,
+        "median": 0.0195,
+        "max": 0.1912
+      },
+      "clip_margin": {
+        "n": 154,
+        "mean": 0.2854,
+        "std": 0.2733,
+        "min": 0.0021,
+        "median": 0.1973,
+        "max": 0.981
+      },
+      "failure_layer": {
+        "n": 150,
+        "mean": 8.4067,
+        "std": 3.0465,
+        "min": 0.0,
+        "median": 10.0,
+        "max": 11.0
+      },
+      "mean_neighbour_distance": {
+        "n": 154,
+        "mean": 0.3966,
+        "std": 0.0418,
+        "min": 0.3503,
+        "median": 0.3823,
+        "max": 0.5196
+      },
+      "neighbourhood_purity": {
+        "n": 154,
+        "mean": 0.0288,
+        "std": 0.0269,
+        "min": 0.0,
+        "median": 0.0195,
+        "max": 0.1912
+      },
+      "local_density": {
+        "n": 154,
+        "mean": 2.5467,
+        "std": 0.2418,
+        "min": 1.9244,
+        "median": 2.6158,
+        "max": 2.8544
+      }
+    },
+    "BOUNDARY": {
+      "clip_confidence": {
+        "n": 435,
+        "mean": 0.3701,
+        "std": 0.2262,
+        "min": 0.0601,
+        "median": 0.3107,
+        "max": 0.9936
+      },
+      "clip_entropy": {
+        "n": 435,
+        "mean": 3.7309,
+        "std": 1.3416,
+        "min": 0.0856,
+        "median": 3.99,
+        "max": 6.1505
+      },
+      "clip_neighbourhood_purity": {
+        "n": 435,
+        "mean": 0.0495,
+        "std": 0.037,
+        "min": 0.0,
+        "median": 0.0416,
+        "max": 0.2173
+      },
+      "clip_margin": {
+        "n": 435,
+        "mean": 0.2374,
+        "std": 0.252,
+        "min": 0.0001,
+        "median": 0.1498,
+        "max": 0.992
+      },
+      "failure_layer": {
+        "n": 320,
+        "mean": 7.5906,
+        "std": 4.0301,
+        "min": 0.0,
+        "median": 10.0,
+        "max": 11.0
+      },
+      "mean_neighbour_distance": {
+        "n": 435,
+        "mean": 0.2671,
+        "std": 0.0479,
+        "min": 0.1653,
+        "median": 0.2655,
+        "max": 0.3495
+      },
+      "neighbourhood_purity": {
+        "n": 435,
+        "mean": 0.0495,
+        "std": 0.037,
+        "min": 0.0,
+        "median": 0.0416,
+        "max": 0.2173
+      },
+      "local_density": {
+        "n": 435,
+        "mean": 3.8708,
+        "std": 0.7213,
+        "min": 2.8616,
+        "median": 3.7668,
+        "max": 6.0492
+      }
+    },
+    "AMBIGUOUS": {
+      "clip_confidence": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "clip_entropy": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "clip_neighbourhood_purity": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "clip_margin": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "failure_layer": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "mean_neighbour_distance": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "neighbourhood_purity": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      },
+      "local_density": {
+        "n": 0,
+        "mean": null,
+        "std": null,
+        "min": null,
+        "median": null,
+        "max": null
+      }
+    }
+  },
+  "llm_faithfulness": {
+    "n_eligible": 589,
+    "n_overrides": 0,
+    "override_rate": 0.0,
+    "tags_added_by_llm": {},
+    "tags_removed_by_llm": {},
+    "override_examples": [],
+    "note": "Compares rule-based tag assignment (geometry_failure_type + model_signals) against the final failure_diagnosis.tags. LLM-only tags (SCALE_MISMATCH, LOW_TEXTURE_REGION, LIGHTING_EXTREME) are excluded from this comparison."
+  },
+  "note": "589/589 failure candidates have at least one tag assigned. Absent tags: ['SCALE_MISMATCH', 'LOW_TEXTURE_REGION', 'LIGHTING_EXTREME']. Always-co-occurring pairs: [('OOD_FAILURE', 'FINE_GRAINED_CONFUSION')]. LLM-only tags (SCALE_MISMATCH, LOW_TEXTURE_REGION, LIGHTING_EXTREME) require Ollama to be available during pipeline run."
+}

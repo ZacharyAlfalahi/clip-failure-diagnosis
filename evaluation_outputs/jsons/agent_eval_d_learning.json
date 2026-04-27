@@ -1,0 +1,82 @@
+{
+  "total_records": 1000,
+  "failure_candidates": 589,
+  "checkpoints": [
+    1,
+    5,
+    10,
+    20,
+    50,
+    100,
+    200,
+    300,
+    500,
+    1000
+  ],
+  "retrieval_quality_curve": [
+    {
+      "k": 1,
+      "mean_max_sim": null,
+      "n_with_data": 0,
+      "n_total": 1
+    },
+    {
+      "k": 5,
+      "mean_max_sim": null,
+      "n_with_data": 0,
+      "n_total": 5
+    },
+    {
+      "k": 10,
+      "mean_max_sim": null,
+      "n_with_data": 0,
+      "n_total": 10
+    },
+    {
+      "k": 20,
+      "mean_max_sim": null,
+      "n_with_data": 0,
+      "n_total": 20
+    },
+    {
+      "k": 50,
+      "mean_max_sim": null,
+      "n_with_data": 0,
+      "n_total": 50
+    },
+    {
+      "k": 100,
+      "mean_max_sim": null,
+      "n_with_data": 0,
+      "n_total": 100
+    },
+    {
+      "k": 200,
+      "mean_max_sim": null,
+      "n_with_data": 0,
+      "n_total": 200
+    },
+    {
+      "k": 300,
+      "mean_max_sim": null,
+      "n_with_data": 0,
+      "n_total": 300
+    },
+    {
+      "k": 500,
+      "mean_max_sim": null,
+      "n_with_data": 0,
+      "n_total": 500
+    },
+    {
+      "k": 1000,
+      "mean_max_sim": null,
+      "n_with_data": 0,
+      "n_total": 1000
+    }
+  ],
+  "retrieval_quality_slope": null,
+  "slope_interpretation": "flat",
+  "limitation": "SIMULATION LIMITATION: This curve is computed over a single batch of records treated as an ordered arrival stream (by list position, since batch_results.json has no per-record timestamp). The FAISS index was built once on the full corpus, so similarity scores are fixed regardless of processing order. A genuine learning curve requires incremental pipeline runs with the failure library rebuilt between batches. A flat or noisy curve is expected on single-batch data.",
+  "note": "Retrieval quality over 1000 records (batch order). Slope=None (flat). 589 failure candidates in batch."
+}

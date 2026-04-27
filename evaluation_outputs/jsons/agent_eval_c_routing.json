@@ -1,0 +1,69 @@
+{
+  "n": 1000,
+  "baseline": {
+    "workload_reduction": 0.572,
+    "decision_counts": {
+      "discard": 1,
+      "auto_accept": 572,
+      "send_to_review": 427
+    }
+  },
+  "agent": {
+    "workload_reduction": 0.172,
+    "decision_counts": {
+      "send_to_review": 828,
+      "auto_accept": 172
+    },
+    "raw_decision_counts": {
+      "novel_failure_review": 1,
+      "auto_failure_tag": 172,
+      "send_to_review": 416,
+      "unknown": 411
+    }
+  },
+  "delta_workload": -0.4,
+  "agreement_rate": 0.599,
+  "kappa": {
+    "kappa": 0.2683,
+    "agreement_rate": 0.599,
+    "n": 1000,
+    "confusion_matrix": {
+      "auto_accept": {
+        "auto_accept": 172,
+        "send_to_review": 400,
+        "discard": 0
+      },
+      "send_to_review": {
+        "auto_accept": 0,
+        "send_to_review": 427,
+        "discard": 0
+      },
+      "discard": {
+        "auto_accept": 0,
+        "send_to_review": 1,
+        "discard": 0
+      }
+    },
+    "interpretation": "fair",
+    "p_observed": 0.599,
+    "p_expected": 0.4519
+  },
+  "contingency_table": {
+    "auto_accept": {
+      "auto_accept": 172,
+      "send_to_review": 400,
+      "discard": 0
+    },
+    "send_to_review": {
+      "auto_accept": 0,
+      "send_to_review": 427,
+      "discard": 0
+    },
+    "discard": {
+      "auto_accept": 0,
+      "send_to_review": 1,
+      "discard": 0
+    }
+  },
+  "note": "delta_workload = agent - baseline. Negative = agent is more conservative. Kappa measures routing agreement beyond the threshold-only heuristic."
+}

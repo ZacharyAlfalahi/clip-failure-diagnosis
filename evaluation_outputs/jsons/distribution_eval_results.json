@@ -1,0 +1,73 @@
+{
+  "counts": {
+    "total": 1000,
+    "failures": 589,
+    "successes": 411,
+    "failure_rate": 0.589
+  },
+  "all": {
+    "clip_confidence": [
+      0.4243,
+      0.2405
+    ],
+    "clip_entropy": [
+      3.3608,
+      1.4304
+    ],
+    "neighbourhood_purity": [
+      0.0561,
+      0.0449
+    ]
+  },
+  "failures": {
+    "clip_confidence": [
+      0.3777,
+      0.2328
+    ],
+    "clip_entropy": [
+      3.7338,
+      1.3914
+    ],
+    "neighbourhood_purity": [
+      0.0441,
+      0.0358
+    ],
+    "pct_ood": 26.1,
+    "pct_boundary": 73.9,
+    "pct_ambiguous": 0.0,
+    "most_common_class": "class 7734744",
+    "most_common_class_count": 17,
+    "least_common_class": "class 2317335",
+    "least_common_class_count": 1
+  },
+  "successes": {
+    "clip_confidence": [
+      0.491,
+      0.2356
+    ],
+    "clip_entropy": [
+      2.8263,
+      1.3109
+    ],
+    "neighbourhood_purity": [
+      0.0734,
+      0.0507
+    ]
+  },
+  "geo_type_counts": {
+    "BOUNDARY": 435,
+    "OOD": 154
+  },
+  "fail_class_top10": {
+    "class 7734744": 17,
+    "class 2356798": 15,
+    "lobster": 15,
+    "class 2346627": 13,
+    "flatworm": 12,
+    "pelican": 11,
+    "horseshoe crab": 9,
+    "class 2445715": 9,
+    "pineapple": 8,
+    "grasshopper": 8
+  }
+}
