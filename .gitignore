@@ -1,5 +1,7 @@
 # Images dataset
 images/
+imagenet-a/
+*.tar
 
 # FAISS index files
 *.index
@@ -34,5 +36,4 @@ venv/
 
 # Dashboard files
 dashboard/mock_data/review_actions.json
-Claude.md
 report/

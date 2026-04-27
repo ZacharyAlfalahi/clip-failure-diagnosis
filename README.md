@@ -102,7 +102,7 @@ Reads the extracted `imagenet-a/` folder, samples up to `SAMPLE_SIZE` images (de
 ### Step 2 — Build FAISS index
 
 ```bash
-python indexing/faiss_clip_indexer.py
+python -m indexing.faiss_clip_indexer
 ```
 
 Generates CLIP embeddings for all images in `image_metadata.pkl` and builds a FAISS flat inner-product index. Saves `vector.index` and `vector.index.paths`.
@@ -207,6 +207,21 @@ Images are rendered directly from the local filesystem via base64 encoding — n
 | **Analytics** | Failure mode breakdown, CLIP signal distributions, layer-wise probe accuracy chart, entanglement panel |
 | **Audit Log** | Reviewer action log, exportable as CSV |
 
+
+---
+
+## Evaluation
+
+```bash
+python -m evaluation.run_all
+```
+
+Outputs go to `evaluation_outputs/` (PNG plots, JSON results, `evaluation_report.md`). Four modules, each runnable standalone:
+
+- **`Probe quality evaluation`** — layer accuracy curve with 5-fold CV error bars, random Gaussian baseline to confirm probes learn from real CLIP signal, and failure-layer distribution stratified by OOD vs BOUNDARY.
+- **`Geometry evaluation`** — signal profiles (neighbourhood purity, neighbour distance, CLIP confidence) per geometry type with Mann-Whitney U separation tests, and class distribution by failure type.
+- **`Failure mode distribution analysis`** — descriptive statistics over all 1 000 images split by failure/success: confidence, entropy, neighbourhood purity, and failure class frequencies.
+- **`Threshold sensitivity analysis`** — OOD threshold sweep (0.30 → 0.70) and BOUNDARY purity threshold sweep showing how the OOD/BOUNDARY split responds to threshold choice.
 
 ---
 
