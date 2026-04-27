@@ -194,20 +194,20 @@
   ],
   "tag_absent": [],
   "llm_only_tags": {
-    "LOW_TEXTURE_REGION": {
+    "LIGHTING_EXTREME": {
       "assignment": "llm_only",
       "count": 0,
-      "note": "No computable signal trigger defined for LOW_TEXTURE_REGION. Tag is assigned by the LLM based on causal reasoning; signal traceability cannot be evaluated without a domain-specific signal (e.g. texture detector for LOW_TEXTURE_REGION)."
+      "note": "No computable signal trigger defined for LIGHTING_EXTREME. Tag is assigned by the LLM based on causal reasoning; signal traceability cannot be evaluated without a domain-specific signal (e.g. texture detector for LOW_TEXTURE_REGION)."
     },
     "SCALE_MISMATCH": {
       "assignment": "llm_only",
       "count": 0,
       "note": "No computable signal trigger defined for SCALE_MISMATCH. Tag is assigned by the LLM based on causal reasoning; signal traceability cannot be evaluated without a domain-specific signal (e.g. texture detector for LOW_TEXTURE_REGION)."
     },
-    "LIGHTING_EXTREME": {
+    "LOW_TEXTURE_REGION": {
       "assignment": "llm_only",
       "count": 0,
-      "note": "No computable signal trigger defined for LIGHTING_EXTREME. Tag is assigned by the LLM based on causal reasoning; signal traceability cannot be evaluated without a domain-specific signal (e.g. texture detector for LOW_TEXTURE_REGION)."
+      "note": "No computable signal trigger defined for LOW_TEXTURE_REGION. Tag is assigned by the LLM based on causal reasoning; signal traceability cannot be evaluated without a domain-specific signal (e.g. texture detector for LOW_TEXTURE_REGION)."
     }
   },
   "geo_hypotheses": {
