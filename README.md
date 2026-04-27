@@ -152,7 +152,7 @@ Reads `imagenet-a/`, samples `SAMPLE_SIZE` images, builds `image_metadata.pkl` w
 ### Step 2 — Build FAISS index
 
 ```bash
-python indexing/faiss_clip_indexer.py
+python -m indexing.faiss_clip_indexer
 ```
 
 Generates CLIP embeddings and builds a FAISS flat inner-product index. Saves `vector.index`.
@@ -292,6 +292,21 @@ Tests cover all pipeline components without requiring ImageNet-A downloaded or O
 | `interpretability/probing.py` | `entanglement_scores.json` | Entanglement + correlation |
 | `inspect_results.py` | _(terminal output)_ | Pipeline result summary |
 | `pipeline_to_dashboard.py` | `events.json` | Dashboard-ready records |
+
+---
+
+## Evaluation
+
+```bash
+python -m evaluation.run_all
+```
+
+Outputs go to `evaluation_outputs/` (PNG plots, JSON results, `evaluation_report.md`). Four modules, each runnable standalone:
+
+- **`Probe quality evaluation`** — layer accuracy curve with 5-fold CV error bars, random Gaussian baseline to confirm probes learn from real CLIP signal, and failure-layer distribution stratified by OOD vs BOUNDARY.
+- **`Geometry evaluation`** — signal profiles (neighbourhood purity, neighbour distance, CLIP confidence) per geometry type with Mann-Whitney U separation tests, and class distribution by failure type.
+- **`Failure mode distribution analysis`** — descriptive statistics over all 1 000 images split by failure/success: confidence, entropy, neighbourhood purity, and failure class frequencies.
+- **`Threshold sensitivity analysis`** — OOD threshold sweep (0.30 → 0.70) and BOUNDARY purity threshold sweep showing how the OOD/BOUNDARY split responds to threshold choice.
 
 ---
 
