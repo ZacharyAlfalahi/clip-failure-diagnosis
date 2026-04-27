@@ -548,7 +548,7 @@ class EntanglementAnalyser:
                 pearson_r=float("nan"), spearman_r=float("nan"),
                 p_value=float("nan"), n_layers=len(common_layers),
                 layer_entanglement={l: entanglement_vals[i] for i, l in enumerate(common_layers)},
-                layer_probe_accuracy={l: probe_bank.layer_results[l].accuracy for l in common_layers},
+                layer_probe_accuracy={l: probe_bank.layer_results[l].accuracy for l in sorted(probe_bank.layer_results.keys())},
                 interpretation="Correlation could not be computed — arrays are constant.",
             )
 
@@ -586,7 +586,7 @@ class EntanglementAnalyser:
             p_value=float(p_value),
             n_layers=len(common_layers),
             layer_entanglement={l: entanglement_vals[i] for i, l in enumerate(common_layers)},
-            layer_probe_accuracy={l: probe_bank.layer_results[l].accuracy for l in common_layers},
+            layer_probe_accuracy={l: probe_bank.layer_results[l].accuracy for l in sorted(probe_bank.layer_results.keys())},
             interpretation=interpretation,
         )
 
