@@ -17,6 +17,9 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import contextlib
+import csv
+import io
 import json
 import os
 import sys
@@ -32,8 +35,49 @@ def _section(title: str) -> None:
     print(f"{bar}\n")
 
 
-def _run_module(name: str, argv: list[str]) -> bool:
-    """Run a sub-module's main() and return True on success."""
+class _Tee(io.TextIOBase):
+    """Writes to both real stdout and an internal buffer simultaneously."""
+    def __init__(self, real: io.TextIOBase) -> None:
+        self._real = real
+        self._buf  = io.StringIO()
+
+    def write(self, s: str) -> int:
+        self._real.write(s)
+        self._buf.write(s)
+        return len(s)
+
+    def flush(self) -> None:
+        self._real.flush()
+
+    def getvalue(self) -> str:
+        return self._buf.getvalue()
+
+
+_NOISE_PREFIXES: tuple[str, ...] = (
+    "Saved:",
+    "Results saved to",
+    "Loaded ",
+    "Computing random Gaussian baseline",
+    "matplotlib not available",
+)
+
+
+def _filter_console(raw: str) -> str:
+    """Strip file-saving and loading noise from captured console output."""
+    kept = []
+    for line in raw.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if any(stripped.startswith(p) for p in _NOISE_PREFIXES):
+            continue
+        kept.append(line)
+    return "\n".join(kept).strip()
+
+
+def _run_module(name: str, argv: list[str]) -> tuple[bool, str]:
+    """Run a sub-module's main(), tee stdout, and return (success, filtered_output)."""
+    tee = _Tee(sys.stdout)
     try:
         if name == "probe":
             from evaluation.probe_eval import main
@@ -47,33 +91,211 @@ def _run_module(name: str, argv: list[str]) -> bool:
             from evaluation.agent_eval import main
         else:
             raise ValueError(f"Unknown module: {name}")
-        main(argv)
-        return True
+        with contextlib.redirect_stdout(tee):
+            main(argv)
+        return True, _filter_console(tee.getvalue())
     except SystemExit as e:
+        captured = _filter_console(tee.getvalue())
         if e.code != 0:
             print(f"[Evaluation] {name} exited with code {e.code}")
-            return False
-        return True
+            return False, captured
+        return True, captured
     except Exception as exc:
+        captured = _filter_console(tee.getvalue())
         print(f"[Evaluation] {name} failed: {exc}")
         import traceback
         traceback.print_exc()
-        return False
+        return False, captured
+
+
+# Summary CSV
+
+def _write_summary_csv(output_dir: str) -> None:
+    """Flatten headline metrics from all JSON outputs into a flat metric,value CSV."""
+
+    def _load(name: str) -> dict:
+        path = os.path.join(output_dir, "jsons", f"{name}.json")
+        if os.path.exists(path):
+            try:
+                with open(path) as f:
+                    return json.load(f)
+            except json.JSONDecodeError:
+                return {}
+        return {}
+
+    a   = _load("agent_eval_a_descriptive")
+    b   = _load("agent_eval_b_sanity")
+    c   = _load("agent_eval_c_routing")
+    e   = _load("agent_eval_e_kappa")
+    f   = _load("agent_eval_f_ood")
+    g   = _load("agent_eval_g_geometry")
+    h   = _load("agent_eval_h_signals")
+    i   = _load("agent_eval_i_calibration")
+    j   = _load("agent_eval_j_traceability")
+    k   = _load("agent_eval_k_retrieval")
+    prb = _load("probe_eval_results")
+    geo = _load("geometry_eval_results")
+    dst = _load("distribution_eval_results")
+    sns = _load("sensitivity_eval_results")
+
+    # Probe: best layer (highest accuracy)
+    lr = prb.get("layer_results", {})
+    bl = prb.get("random_baseline", {})
+    best_layer_key = max(lr, key=lambda k: lr[k].get("accuracy", 0), default=None) if lr else None
+    best_acc   = lr[best_layer_key]["accuracy"] if best_layer_key else None
+    best_bl    = bl.get(best_layer_key, {}).get("accuracy", 0.5) if best_layer_key else None
+    best_delta = round(best_acc - best_bl, 4) if best_acc is not None and best_bl is not None else None
+
+    # Distribution
+    dc = dst.get("counts", {})
+    df = dst.get("failures", {})
+    da = dst.get("all", {})
+    fail_conf_all = da.get("clip_confidence")
+    fail_conf_f   = df.get("clip_confidence")
+
+    # Geometry separation tests
+    geo_sep = geo.get("separation_tests", {})
+
+    # Sensitivity current thresholds
+    cur_ood = sns.get("current_ood_threshold")
+    cur_bd  = sns.get("current_boundary_threshold")
+    ood_rows = sns.get("ood_sweep", [])
+    cur_ood_row = next((r for r in ood_rows if cur_ood is not None and abs(r["ood_threshold"] - cur_ood) < 0.001), {})
+
+    # Signal discrimination top signal
+    ranked_h = h.get("ranked_by_effect", [])
+    top_signal    = ranked_h[0]["signal"] if ranked_h else None
+    top_r_rb      = ranked_h[0].get("abs_r") if ranked_h else None
+
+    # Tag traceability top signal
+    ranked_j = j.get("ranked_by_effect", [])
+    tag_top_signal = ranked_j[0]["signal"] if ranked_j else None
+    tag_top_r_rb   = ranked_j[0].get("abs_r") if ranked_j else None
+
+    # LLM faithfulness
+    lf = g.get("llm_faithfulness", {})
+
+    rows: list[tuple[str, object]] = [
+        # Dataset overview (Layer A)
+        ("total_records",              a.get("n")),
+        ("failure_candidates",         a.get("n_failure_candidates")),
+        ("failure_candidate_rate",     a.get("failure_candidate_rate")),
+        # Routing (Layer A)
+        ("route_rag_diagnosis_pct",    (a.get("route_distribution") or {}).get("pct_rag_diagnosis")),
+        ("route_novel_failure_pct",    (a.get("route_distribution") or {}).get("pct_novel_failure")),
+        # Failure diagnosis severity (Layer A)
+        ("severity_mean",              (a.get("failure_diagnosis_severity") or {}).get("mean")),
+        ("severity_median",            (a.get("failure_diagnosis_severity") or {}).get("median")),
+        ("severity_high_count",        (a.get("failure_diagnosis_severity") or {}).get("buckets", {}).get("high_ge_0.7")),
+        ("severity_medium_count",      (a.get("failure_diagnosis_severity") or {}).get("buckets", {}).get("medium_0.4_0.7")),
+        ("severity_low_count",         (a.get("failure_diagnosis_severity") or {}).get("buckets", {}).get("low_lt_0.4")),
+        # Sanity (Layer B)
+        ("sanity_pass",                b.get("pass")),
+        ("sanity_errors",              b.get("n_errors")),
+        ("sanity_warnings",            b.get("n_warnings")),
+        # Routing baseline (Layer C)
+        ("agent_workload_reduction",   (c.get("agent") or {}).get("workload_reduction")),
+        ("baseline_workload_reduction",(c.get("baseline") or {}).get("workload_reduction")),
+        ("delta_workload",             c.get("delta_workload")),
+        ("routing_kappa",              (c.get("kappa") or {}).get("kappa")),
+        ("routing_kappa_interpretation",(c.get("kappa") or {}).get("interpretation")),
+        # Human-agent kappa (Layer E)
+        ("human_agent_kappa",          e.get("kappa")),
+        ("human_agent_kappa_interp",   e.get("interpretation")),
+        ("human_agent_n_paired",       e.get("n_paired")),
+        # OOD baseline (Layer F)
+        ("ood_threshold",              f.get("ood_threshold")),
+        ("ood_flag_rate",              f.get("flag_rate")),
+        ("ood_kappa",                  (f.get("kappa") or {}).get("kappa")),
+        ("ood_kappa_interpretation",   (f.get("kappa") or {}).get("interpretation")),
+        # Failure tag coverage (Layer G)
+        ("n_with_any_tag",             g.get("n_with_any_tag")),
+        ("n_failure_candidates_g",     g.get("n_failure_candidates")),
+        ("n_absent_tags",              len(g.get("absent_tags", []))),
+        ("pct_ood_geometry",           (g.get("per_geometry_type") or {}).get("OOD", {}).get("fraction")),
+        ("pct_boundary_geometry",      (g.get("per_geometry_type") or {}).get("BOUNDARY", {}).get("fraction")),
+        ("pct_ambiguous_geometry",     (g.get("per_geometry_type") or {}).get("AMBIGUOUS", {}).get("fraction")),
+        ("llm_override_rate",          lf.get("override_rate")),
+        ("llm_n_overrides",            lf.get("n_overrides")),
+        ("llm_n_eligible",             lf.get("n_eligible")),
+        # Signal discrimination (Layer H)
+        ("signal_n_failure",           h.get("n_failure")),
+        ("signal_n_nonfailure",        h.get("n_nonfailure")),
+        ("signal_n_significant",       h.get("n_significant")),
+        ("signal_n_tested",            h.get("n_signals_tested")),
+        ("signal_top1",                top_signal),
+        ("signal_top1_abs_r_rb",       top_r_rb),
+        # Calibration (Layer I)
+        ("conf_variance_severity",     i.get("variance_flag_severity")),
+        ("conf_dominant_fraction",     i.get("dominant_value_fraction")),
+        # Tag signal traceability (Layer J)
+        ("tag_confirmed",              len(j.get("tag_confirmed", []))),
+        ("tag_direction_only",         len(j.get("tag_direction_only", []))),
+        ("geo_confirmed",              len(j.get("geo_confirmed", []))),
+        ("geo_direction_only",         len(j.get("geo_direction_only", []))),
+        ("tag_top1_signal",            tag_top_signal),
+        ("tag_top1_abs_r_rb",          tag_top_r_rb),
+        # Retrieval quality (Layer K)
+        ("retrieval_n_with_data",      k.get("n_with_retrieval_data")),
+        ("retrieval_mean_max_sim",     (k.get("max_similarity") or {}).get("mean")),
+        ("retrieval_rag_n",            (k.get("by_route") or {}).get("rag_diagnosis", {}).get("n")),
+        ("retrieval_novel_n",          (k.get("by_route") or {}).get("novel_failure", {}).get("n")),
+        # Probe quality
+        ("probe_best_layer",           best_layer_key),
+        ("probe_best_accuracy",        best_acc),
+        ("probe_best_delta_vs_baseline", best_delta),
+        # Geometry signal separation
+        ("geo_purity_p",               (geo_sep.get("neighbourhood_purity") or {}).get("p")),
+        ("geo_purity_significant",     (geo_sep.get("neighbourhood_purity") or {}).get("significant")),
+        ("geo_distance_p",             (geo_sep.get("mean_neighbour_distance") or {}).get("p")),
+        ("geo_confidence_p",           (geo_sep.get("clip_confidence") or {}).get("p")),
+        # Distribution
+        ("total_images",               dc.get("total")),
+        ("failure_rate",               dc.get("failure_rate")),
+        ("pct_ood_failures",           df.get("pct_ood")),
+        ("pct_boundary_failures",      df.get("pct_boundary")),
+        ("mean_clip_confidence_all",   fail_conf_all[0] if fail_conf_all else None),
+        ("mean_clip_confidence_fail",  fail_conf_f[0] if fail_conf_f else None),
+        ("most_common_fail_class",     df.get("most_common_class")),
+        # Sensitivity
+        ("current_ood_threshold",      cur_ood),
+        ("current_boundary_threshold", cur_bd),
+        ("sensitivity_pct_ood_at_current", cur_ood_row.get("pct_ood")),
+        ("sensitivity_pct_boundary_at_current", cur_ood_row.get("pct_boundary")),
+    ]
+
+    csv_dir = os.path.join(output_dir, "jsons")
+    os.makedirs(csv_dir, exist_ok=True)
+    path = os.path.join(output_dir, "evaluation_summary.csv")
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["metric", "value"])
+        writer.writerows(rows)
+    print(f"[Evaluation] Summary CSV saved to '{path}'.")
 
 
 # Markdown report
 
-def _write_report(output_dir: str) -> None:
+def _console_block(lines: list[str], name: str, console_outputs: dict[str, str]) -> None:
+    text = console_outputs.get(name, "").strip()
+    if text:
+        lines.append("\n**Console output:**\n\n```\n")
+        lines.append(text + "\n")
+        lines.append("```\n\n")
+
+
+def _write_report(output_dir: str, console_outputs: dict[str, str] | None = None) -> None:
     """Read JSON results from each module and write a consolidated report."""
+    if console_outputs is None:
+        console_outputs = {}
     lines = [
         "# Evaluation Report\n",
-        f"Generated: {time.strftime('%Y-%m-%d %H:%M:%S')}\n",
         "---\n",
     ]
 
     # Probe quality
     lines.append("## 1. Probe Quality\n")
-    probe_path = os.path.join(output_dir, "probe_eval_results.json")
+    probe_path = os.path.join(output_dir, "jsons", "probe_eval_results.json")
     if os.path.exists(probe_path):
         with open(probe_path) as f:
             probe = json.load(f)
@@ -102,11 +324,12 @@ def _write_report(output_dir: str) -> None:
     else:
         lines.append("_probe_eval_results.json not found._\n")
 
+    _console_block(lines, "probe", console_outputs)
     lines.append("\n---\n")
 
     # Geometry
     lines.append("## 2. Geometry Evaluation\n")
-    geo_path = os.path.join(output_dir, "geometry_eval_results.json")
+    geo_path = os.path.join(output_dir, "jsons", "geometry_eval_results.json")
     geo = None
     if os.path.exists(geo_path):
         try:
@@ -146,11 +369,12 @@ def _write_report(output_dir: str) -> None:
     else:
         lines.append("_geometry_eval_results.json not found._\n")
 
+    _console_block(lines, "geometry", console_outputs)
     lines.append("\n---\n")
 
     # Distribution
     lines.append("## 3. Failure Mode Distribution\n")
-    dist_path = os.path.join(output_dir, "distribution_eval_results.json")
+    dist_path = os.path.join(output_dir, "jsons", "distribution_eval_results.json")
     if os.path.exists(dist_path):
         with open(dist_path) as f:
             dist = json.load(f)
@@ -188,11 +412,12 @@ def _write_report(output_dir: str) -> None:
     else:
         lines.append("_distribution_eval_results.json not found._\n")
 
+    _console_block(lines, "distribution", console_outputs)
     lines.append("\n---\n")
 
     # Sensitivity
     lines.append("## 4. Threshold Sensitivity\n")
-    sens_path = os.path.join(output_dir, "sensitivity_eval_results.json")
+    sens_path = os.path.join(output_dir, "jsons", "sensitivity_eval_results.json")
     if os.path.exists(sens_path):
         with open(sens_path) as f:
             sens = json.load(f)
@@ -223,6 +448,7 @@ def _write_report(output_dir: str) -> None:
     else:
         lines.append("_sensitivity_eval_results.json not found._\n")
 
+    _console_block(lines, "sensitivity", console_outputs)
     lines.append("\n---\n")
 
     # Agent pipeline evaluation
@@ -238,7 +464,7 @@ def _write_report(output_dir: str) -> None:
         "K": "agent_eval_k_retrieval",
     }
     for layer, fname in agent_files.items():
-        fpath = os.path.join(output_dir, f"{fname}.json")
+        fpath = os.path.join(output_dir, "jsons", f"{fname}.json")
         if not os.path.exists(fpath):
             continue
         try:
@@ -409,7 +635,7 @@ def _write_report(output_dir: str) -> None:
                 f"Mean max_similarity={ms}.\n\n"
             )
 
-    sanity_path = os.path.join(output_dir, "agent_eval_b_sanity.json")
+    sanity_path = os.path.join(output_dir, "jsons", "agent_eval_b_sanity.json")
     if os.path.exists(sanity_path):
         try:
             with open(sanity_path) as f:
@@ -422,7 +648,7 @@ def _write_report(output_dir: str) -> None:
         except json.JSONDecodeError:
             pass
 
-    kappa_path = os.path.join(output_dir, "agent_eval_e_kappa.json")
+    kappa_path = os.path.join(output_dir, "jsons", "agent_eval_e_kappa.json")
     if os.path.exists(kappa_path):
         try:
             with open(kappa_path) as f:
@@ -439,6 +665,7 @@ def _write_report(output_dir: str) -> None:
         except json.JSONDecodeError:
             pass
 
+    _console_block(lines, "agent", console_outputs)
     lines.append("\n---\n")
 
     # Figures
@@ -455,8 +682,8 @@ def _write_report(output_dir: str) -> None:
         ("sensitivity_2d_heatmap.png", "2D sensitivity heatmap (both thresholds)"),
     ]
     for fname, caption in figure_files:
-        if os.path.exists(os.path.join(output_dir, fname)):
-            lines.append(f"![{caption}]({fname})\n\n*{caption}*\n\n")
+        if os.path.exists(os.path.join(output_dir, "plots", fname)):
+            lines.append(f"![{caption}](plots/{fname})\n\n*{caption}*\n\n")
 
     report_path = os.path.join(output_dir, "evaluation_report.md")
     with open(report_path, "w", encoding="utf-8") as f:
@@ -483,7 +710,8 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
 
     os.makedirs(args.output_dir, exist_ok=True)
-    results: dict[str, bool] = {}
+    results: dict[str, bool | None] = {}
+    console_outputs: dict[str, str] = {}
     t0 = time.time()
 
     common_argv = ["--batch", args.batch, "--output-dir", args.output_dir]
@@ -492,7 +720,7 @@ def main(argv: list[str] | None = None) -> None:
     if not args.skip_probe:
         _section("1 / 4  Probe Quality Evaluation")
         probe_argv = common_argv + ["--probe-bank", args.probe_bank, "--hidden-dim", str(args.hidden_dim)]
-        results["probe"] = _run_module("probe", probe_argv)
+        results["probe"], console_outputs["probe"] = _run_module("probe", probe_argv)
     else:
         print("[Evaluation] Skipping probe evaluation.")
         results["probe"] = None
@@ -500,7 +728,7 @@ def main(argv: list[str] | None = None) -> None:
     # 2. Geometry evaluation
     if not args.skip_geometry:
         _section("2 / 4  Geometry Evaluation")
-        results["geometry"] = _run_module("geometry", common_argv)
+        results["geometry"], console_outputs["geometry"] = _run_module("geometry", common_argv)
     else:
         print("[Evaluation] Skipping geometry evaluation.")
         results["geometry"] = None
@@ -508,7 +736,7 @@ def main(argv: list[str] | None = None) -> None:
     # 3. Distribution analysis
     if not args.skip_distribution:
         _section("3 / 4  Failure Mode Distribution Analysis")
-        results["distribution"] = _run_module("distribution", common_argv)
+        results["distribution"], console_outputs["distribution"] = _run_module("distribution", common_argv)
     else:
         print("[Evaluation] Skipping distribution analysis.")
         results["distribution"] = None
@@ -516,18 +744,18 @@ def main(argv: list[str] | None = None) -> None:
     # 4. Sensitivity analysis
     if not args.skip_sensitivity:
         _section("4 / 4  Threshold Sensitivity Analysis")
-        results["sensitivity"] = _run_module("sensitivity", common_argv)
+        results["sensitivity"], console_outputs["sensitivity"] = _run_module("sensitivity", common_argv)
     else:
         print("[Evaluation] Skipping sensitivity analysis.")
         results["sensitivity"] = None
 
     # 5. Agent pipeline evaluation (Layers A-K)
     if not args.skip_agent:
-        _section("5 / 5  Agent Pipeline Evaluation (Layers A-K)")
+        _section("Agent Pipeline Evaluation (Layers A-K)")
         agent_argv = common_argv[:]
         if args.reviews:
             agent_argv += ["--reviews", args.reviews]
-        results["agent"] = _run_module("agent", agent_argv)
+        results["agent"], console_outputs["agent"] = _run_module("agent", agent_argv)
     else:
         print("[Evaluation] Skipping agent pipeline evaluation.")
         results["agent"] = None
@@ -551,7 +779,8 @@ def main(argv: list[str] | None = None) -> None:
     if failed:
         print(f"Failed: {failed}")
 
-    _write_report(args.output_dir)
+    _write_report(args.output_dir, console_outputs)
+    _write_summary_csv(args.output_dir)
     print(f"[Evaluation] Outputs written to: {args.output_dir}/")
 
 

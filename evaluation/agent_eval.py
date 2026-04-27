@@ -1637,8 +1637,9 @@ def _section(title: str) -> None:
 
 
 def _save(result: dict, name: str, output_dir: str) -> None:
-    os.makedirs(output_dir, exist_ok=True)
-    path = os.path.join(output_dir, f"{name}.json")
+    json_dir = os.path.join(output_dir, "jsons")
+    os.makedirs(json_dir, exist_ok=True)
+    path = os.path.join(json_dir, f"{name}.json")
     with open(path, "w", encoding="utf-8") as f:
         json.dump(result, f, indent=2, default=str)
     print(f"  Saved: {path}")

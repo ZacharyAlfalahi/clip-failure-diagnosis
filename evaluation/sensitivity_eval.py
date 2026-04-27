@@ -197,8 +197,8 @@ def _plot_ood_sweep(rows: list[dict], output_dir: str, current_ood: float = 0.50
     ax.set_xticks(thresholds)
     ax.tick_params(axis="x", rotation=45)
 
-    os.makedirs(output_dir, exist_ok=True)
-    path = os.path.join(output_dir, "sensitivity_ood_threshold.png")
+    os.makedirs(os.path.join(output_dir, "plots"), exist_ok=True)
+    path = os.path.join(output_dir, "plots", "sensitivity_ood_threshold.png")
     plt.tight_layout()
     plt.savefig(path, dpi=150)
     plt.close()
@@ -229,8 +229,8 @@ def _plot_boundary_sweep(rows: list[dict], output_dir: str, current_bd: float = 
     ax.set_xticks(thresholds)
     ax.tick_params(axis="x", rotation=45)
 
-    os.makedirs(output_dir, exist_ok=True)
-    path = os.path.join(output_dir, "sensitivity_boundary_threshold.png")
+    os.makedirs(os.path.join(output_dir, "plots"), exist_ok=True)
+    path = os.path.join(output_dir, "plots", "sensitivity_boundary_threshold.png")
     plt.tight_layout()
     plt.savefig(path, dpi=150)
     plt.close()
@@ -272,8 +272,8 @@ def _plot_2d_heatmap(
     ax.plot(current_bd, current_ood, "w*", markersize=14, label=f"Current thresholds ({current_ood:.2f}, {current_bd:.2f})", markeredgecolor="black")
     ax.legend(fontsize=10)
 
-    os.makedirs(output_dir, exist_ok=True)
-    path = os.path.join(output_dir, "sensitivity_2d_heatmap.png")
+    os.makedirs(os.path.join(output_dir, "plots"), exist_ok=True)
+    path = os.path.join(output_dir, "plots", "sensitivity_2d_heatmap.png")
     plt.tight_layout()
     plt.savefig(path, dpi=150)
     plt.close()
@@ -296,8 +296,8 @@ def _save_results(
         "ood_sweep":      ood_rows,
         "boundary_sweep": boundary_rows,
     }
-    os.makedirs(output_dir, exist_ok=True)
-    path = os.path.join(output_dir, "sensitivity_eval_results.json")
+    os.makedirs(os.path.join(output_dir, "jsons"), exist_ok=True)
+    path = os.path.join(output_dir, "jsons", "sensitivity_eval_results.json")
     with open(path, "w") as f:
         json.dump(out, f, indent=2)
     print(f"Results saved to '{path}'.")

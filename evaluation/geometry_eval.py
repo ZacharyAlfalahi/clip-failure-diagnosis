@@ -295,8 +295,8 @@ def _plot_signal_profiles(
         ax.grid(axis="y", alpha=0.3)
 
     fig.suptitle("Signal Distributions by Geometry Failure Type", fontsize=13, y=1.02)
-    os.makedirs(output_dir, exist_ok=True)
-    path = os.path.join(output_dir, "geometry_signal_profiles.png")
+    os.makedirs(os.path.join(output_dir, "plots"), exist_ok=True)
+    path = os.path.join(output_dir, "plots", "geometry_signal_profiles.png")
     plt.tight_layout()
     plt.savefig(path, dpi=150, bbox_inches="tight")
     plt.close()
@@ -330,8 +330,8 @@ def _plot_class_distribution(
         ax.set_xlabel("Count")
         ax.grid(axis="x", alpha=0.3)
 
-    os.makedirs(output_dir, exist_ok=True)
-    path = os.path.join(output_dir, "geometry_class_distribution.png")
+    os.makedirs(os.path.join(output_dir, "plots"), exist_ok=True)
+    path = os.path.join(output_dir, "plots", "geometry_class_distribution.png")
     plt.tight_layout()
     plt.savefig(path, dpi=150, bbox_inches="tight")
     plt.close()
@@ -364,8 +364,8 @@ def _save_results(
             for ft, counter in class_counts.items()
         },
     }
-    os.makedirs(output_dir, exist_ok=True)
-    path = os.path.join(output_dir, "geometry_eval_results.json")
+    os.makedirs(os.path.join(output_dir, "jsons"), exist_ok=True)
+    path = os.path.join(output_dir, "jsons", "geometry_eval_results.json")
     with open(path, "w") as f:
         json.dump(out, f, indent=2)
     print(f"Results saved to '{path}'.")

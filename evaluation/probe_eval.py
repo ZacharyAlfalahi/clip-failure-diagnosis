@@ -186,8 +186,8 @@ def _plot_accuracy_curve(
         ax.text(0.5, 0.5, "No probe data available\n(probe_bank.pkl is empty)",
                 ha="center", va="center", transform=ax.transAxes, fontsize=13, color="gray")
         ax.set_title("Layer-wise Probe Accuracy vs. Random Gaussian Baseline", fontsize=13)
-        os.makedirs(output_dir, exist_ok=True)
-        path = os.path.join(output_dir, "probe_accuracy_curve.png")
+        os.makedirs(os.path.join(output_dir, "plots"), exist_ok=True)
+        path = os.path.join(output_dir, "plots", "probe_accuracy_curve.png")
         plt.tight_layout()
         plt.savefig(path, dpi=150)
         plt.close()
@@ -213,8 +213,8 @@ def _plot_accuracy_curve(
     ax.set_ylim(0.3, 1.05)
     ax.grid(axis="y", alpha=0.3)
 
-    os.makedirs(output_dir, exist_ok=True)
-    path = os.path.join(output_dir, "probe_accuracy_curve.png")
+    os.makedirs(os.path.join(output_dir, "plots"), exist_ok=True)
+    path = os.path.join(output_dir, "plots", "probe_accuracy_curve.png")
     plt.tight_layout()
     plt.savefig(path, dpi=150)
     plt.close()
@@ -268,8 +268,8 @@ def _plot_failure_layer_distribution(
     ax2.legend()
     ax2.grid(axis="y", alpha=0.3)
 
-    os.makedirs(output_dir, exist_ok=True)
-    path = os.path.join(output_dir, "failure_layer_by_type.png")
+    os.makedirs(os.path.join(output_dir, "plots"), exist_ok=True)
+    path = os.path.join(output_dir, "plots", "failure_layer_by_type.png")
     plt.tight_layout()
     plt.savefig(path, dpi=150)
     plt.close()
@@ -317,8 +317,8 @@ def _save_results(
             "AMBIGUOUS": _stats(ambiguous_layers),
         },
     }
-    os.makedirs(output_dir, exist_ok=True)
-    path = os.path.join(output_dir, "probe_eval_results.json")
+    os.makedirs(os.path.join(output_dir, "jsons"), exist_ok=True)
+    path = os.path.join(output_dir, "jsons", "probe_eval_results.json")
     with open(path, "w") as f:
         json.dump(out, f, indent=2)
     print(f"Results saved to '{path}'.")

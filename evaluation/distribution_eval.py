@@ -261,8 +261,8 @@ def _plot_signal_distributions(records: list[dict], output_dir: str) -> str:
     ax2.legend()
     ax2.grid(axis="y", alpha=0.3)
 
-    os.makedirs(output_dir, exist_ok=True)
-    path = os.path.join(output_dir, "distribution_confidence_entropy.png")
+    os.makedirs(os.path.join(output_dir, "plots"), exist_ok=True)
+    path = os.path.join(output_dir, "plots", "distribution_confidence_entropy.png")
     plt.tight_layout()
     plt.savefig(path, dpi=150)
     plt.close()
@@ -286,8 +286,8 @@ def _plot_failure_class_bar(stats: dict, output_dir: str) -> str:
     ax.set_title("Most common failure classes (top 10)", fontsize=12)
     ax.grid(axis="x", alpha=0.3)
 
-    os.makedirs(output_dir, exist_ok=True)
-    path = os.path.join(output_dir, "distribution_failure_classes.png")
+    os.makedirs(os.path.join(output_dir, "plots"), exist_ok=True)
+    path = os.path.join(output_dir, "plots", "distribution_failure_classes.png")
     plt.tight_layout()
     plt.savefig(path, dpi=150)
     plt.close()
@@ -298,8 +298,8 @@ def _plot_failure_class_bar(stats: dict, output_dir: str) -> str:
 # Save JSON
 
 def _save_results(stats: dict, output_dir: str) -> None:
-    os.makedirs(output_dir, exist_ok=True)
-    path = os.path.join(output_dir, "distribution_eval_results.json")
+    os.makedirs(os.path.join(output_dir, "jsons"), exist_ok=True)
+    path = os.path.join(output_dir, "jsons", "distribution_eval_results.json")
     with open(path, "w") as f:
         json.dump(stats, f, indent=2)
     print(f"Results saved to '{path}'.")

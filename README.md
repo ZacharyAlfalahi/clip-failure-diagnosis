@@ -122,7 +122,7 @@ ollama serve   # start the server (leave running in a separate terminal)
 
 The pipeline detects automatically whether Ollama is running. No config change needed.
 
-> **Runtime note:** With Ollama enabled, each failure triggers one LLM call (~10s per image on CPU). For 1000 images (~590 failures) expect ~2-3 hours. To reduce runtime, set `LLM_SAMPLE_RATE = 0.2` in `config.py` to call the LLM on 20% of failures only.
+> **Runtime note:** With Ollama enabled, each failure triggers one LLM call (~10s per image on CPU). For 1000 images (~590 failures) expect ~2-3 hours.
 
 ### 3. Download ImageNet-A (~1.3 GB)
 
@@ -303,9 +303,9 @@ Tests cover all pipeline components without requiring ImageNet-A downloaded or O
 | `pipeline.py` | `tag_history.pkl`, `failure_vector.index`, `success_vector.index` | History stores |
 | `interpretability/probing.py` | `probe_bank.pkl` | Trained layer probes |
 | `interpretability/probing.py` | `entanglement_scores.json` | Entanglement + correlation |
-| `inspect_results.py` | _(terminal output)_ | Pipeline result summary |
 | `pipeline_to_dashboard.py` | `events.json` | Dashboard-ready records |
-| `evaluation/run_all.py` | `evaluation_outputs/*.json`, `*.png`, `evaluation_report.md` | Evaluation results, plots, and consolidated report |
+| `dashboard/data/store.py` | `review_actions.json` | Human-review actions |
+| `evaluation/run_all.py` | `evaluation_outputs/*.json`, `*.png`, `evaluation_report.md` | Evaluation results, plots, and consolidated summary report |
 
 ---
 
