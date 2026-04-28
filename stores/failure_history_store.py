@@ -176,6 +176,7 @@ def lookup_similar_failures(
     index,
     meta: list,
     top_k: int = 5,
+    query_image_path: str | None = None,
 ) -> list[dict]:
     """ Search the failure pool for similar past failures.
 
@@ -184,14 +185,17 @@ def lookup_similar_failures(
         index: Failure FAISS index.
         meta: Failure metadata list.
         top_k: Number of results to return.
+        query_image_path: If provided, skip self-matches on filename.
 
     Returns list of metadata dicts with added 'similarity' key,
     ordered by descending cosine similarity.
     """
+    import os
     if index is None or index.ntotal == 0:
         return []
 
-    k = min(top_k, index.ntotal)
+    # Fetch extra candidates to absorb any self-match slot
+    k = min(top_k + 1, index.ntotal)
     scores, indices = index.search(emb, k=k)
 
     results = []
@@ -200,7 +204,13 @@ def lookup_similar_failures(
         score = float(scores[0][i])
         if idx < 0:
             continue
-        results.append({**meta[idx], "similarity": score})
+        entry = meta[idx]
+        # Skip self-match
+        if query_image_path and os.path.basename(entry.get("image_path", "")) == os.path.basename(query_image_path):
+            continue
+        results.append({**entry, "similarity": score})
+        if len(results) == top_k:
+            break
 
     return results
 
@@ -210,6 +220,7 @@ def lookup_contrastive_successes(
     index,
     meta: list,
     top_k: int = 5,
+    query_image_path: str | None = None,
 ) -> list[dict]:
     """ Search the success pool for contrastive examples.
 
@@ -221,16 +232,19 @@ def lookup_contrastive_successes(
         index: Success FAISS index.
         meta: Success metadata list.
         top_k: Number of results to return.
+        query_image_path: If provided, skip self-matches on filename.
 
     Returns list of metadata dicts with added 'similarity' key,
     ordered by descending cosine similarity.
     """
+    import os
     pool_min = getattr(config, "SUCCESS_POOL_MIN", 20)
 
     if index is None or index.ntotal < pool_min:
         return []
 
-    k = min(top_k, index.ntotal)
+    # Fetch extra candidates to absorb any self-match slot
+    k = min(top_k + 1, index.ntotal)
     scores, indices = index.search(emb, k=k)
 
     results = []
@@ -239,6 +253,12 @@ def lookup_contrastive_successes(
         score = float(scores[0][i])
         if idx < 0:
             continue
-        results.append({**meta[idx], "similarity": score})
+        entry = meta[idx]
+        # Skip self-match
+        if query_image_path and os.path.basename(entry.get("image_path", "")) == os.path.basename(query_image_path):
+            continue
+        results.append({**entry, "similarity": score})
+        if len(results) == top_k:
+            break
 
     return results

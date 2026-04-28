@@ -1,8 +1,267 @@
 {
-  "n_violations": 0,
+  "n_violations": 43,
   "n_errors": 0,
-  "n_warnings": 0,
+  "n_warnings": 43,
   "pass": true,
-  "violations": [],
-  "note": "0 errors, 0 warnings across 1000 records. Errors indicate definitive schema violations; warnings indicate surprising but not impossible states (e.g. post-review annotation transitions)."
+  "violations": [
+    {
+      "image": "images/0.000382_nail _ nail_0.33668035.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.000488_red fox _ red fox_0.999385.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.000796_white-headed capuchin _ white-headed capuchin_0.9442264.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.000819_chest _ sundial_0.28576165.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.000938_beaker _ beaker_0.7784879.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.001031_bald eagle _ bald eagle_0.39020035.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.001109_volcano _ spatula_0.91693026.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.001347_obelisk _ obelisk_0.9709674.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.001394_marimba _ marimba_0.7989689.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.001447_grasshopper _ scorpion_0.8582352.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.001668_stick insect _ stick insect_0.48377877.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.001819_obelisk _ obelisk_0.8548838.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.001848_lighthouse _ lighthouse_0.753934.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.002068_wheelbarrow _ sundial_0.35720834.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.002234_ant _ stingray_0.26016903.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.002307_nail _ beaker_0.79534054.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.002507_newt _ stick insect_0.5440771.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.002739_great egret _ great egret_0.91401154.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.002742_snail _ snail_0.71949.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.003701_cockroach _ cockroach_0.7752338.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.004547_bald eagle _ toucan_0.45749235.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.004869_starfish _ starfish_0.987966.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.005357_beaker _ washing machine_0.9419744.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.005358_ant _ ant_0.8464483.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.005537_hermit crab _ hermit crab_0.96806425.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.005931_mongoose _ mongoose_0.48280257.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.007472_skunk _ skunk_0.9430955.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.008770_ant _ washing machine_0.64612293.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.010341_centipede _ centipede_0.99919885.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.010757_tarantula _ tarantula_0.9450035.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.010769_mantis _ stick insect_0.545935.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.011469_ant _ ant_0.76422817.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.014390_shipwreck _ shipwreck_0.94232786.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.015166_toucan _ toucan_0.82984525.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.015394_crayfish _ crayfish_0.44190755.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.016637_crayfish _ crayfish_0.68220216.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.017918_cottontail rabbit _ cottontail rabbit_0.53717184.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.019278_green iguana _ green iguana_0.9655105.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.026230_acorn _ tarantula_0.5526949.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.028938_quill _ quill_0.54095185.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.045238_shipwreck _ shipwreck_0.8231437.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.057123_American alligator _ American alligator_0.4283193.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    },
+    {
+      "image": "images/0.063601_American bullfrog _ American bullfrog_0.9370222.jpg",
+      "check": "routing_coherence",
+      "severity": "warning",
+      "detail": "decision=auto_failure_tag but annotation_state=auto_accepted not in {'reviewed', 'failure_confirmed', 'auto_failure_tagged'}"
+    }
+  ],
+  "note": "0 errors, 43 warnings across 1000 records. Errors indicate definitive schema violations; warnings indicate surprising but not impossible states (e.g. post-review annotation transitions)."
 }

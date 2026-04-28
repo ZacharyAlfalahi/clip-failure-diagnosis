@@ -112,6 +112,7 @@ class InterpretabilityResult:
     mean_neighbour_distance: float = 0.0
     local_density: float = 0.0
     top_neighbour_labels: list = field(default_factory=list)
+    n_distinct_labels: int = 0
     remediation_summary: str = ""
     remediation_steps: list = field(default_factory=list)
     remediation_grounded_in_history: bool = False
@@ -127,6 +128,7 @@ class InterpretabilityResult:
             "mean_neighbour_distance": round(self.mean_neighbour_distance, 4),
             "local_density": round(self.local_density, 4),
             "top_neighbour_labels": self.top_neighbour_labels,
+            "n_distinct_labels": self.n_distinct_labels,
             "remediation_summary": self.remediation_summary,
             "remediation_steps": self.remediation_steps,
             "remediation_grounded_in_history": self.remediation_grounded_in_history,
@@ -176,19 +178,27 @@ class EventSummary:
         )
 
     def to_prompt_block(self) -> str:
-        caps = "; ".join(self.captions[:3]) if self.captions else "none"
-        objs = ", ".join(self.detected_objects[:15]) if self.detected_objects else "none"
-        parts = [f"[ID={self.image_id}]", f"Captions: {caps}",
-                 f"Objects ({self.detection_count}): {objs}",
-                 f"Size: {self.width}x{self.height}"]
-        if self.model_signals is not None:
-            s = self.model_signals
-            parts.append(f"CLIP: confidence={s.clip_confidence:.3f}, "
-                         f"entropy={s.clip_entropy:.3f}, "
-                         f"neighbourhood_purity={s.clip_neighbourhood_purity:.3f}")
+        # Extract GT label from caption ("a photo of a X" -> "X")
+        gt_label = "unknown"
+        if self.captions:
+            cap = self.captions[0]
+            if cap.startswith("a photo of a "):
+                gt_label = cap[len("a photo of a "):]
+
+        parts = [f"GT class: {gt_label}"]
+
+        # Top CLIP predictions — what did the model actually think it saw?
+        if hasattr(self, "_clip_top_categories") and self._clip_top_categories:
+            top_preds = ", ".join(self._clip_top_categories[:5])
+            parts.append(f"CLIP top-5 predictions: {top_preds}")
+
+        # Geometry summary — already captured in primary tag, but useful for context
         if self.interpretability is not None:
             i = self.interpretability
-            parts.append(f"Geometry: {i.geometry_failure_type}, failure_layer={i.failure_layer}")
+            parts.append(f"Geometry: {i.geometry_failure_type}")
+            if i.top_neighbour_labels:
+                parts.append(f"Neighbour classes: {', '.join(i.top_neighbour_labels[:5])}")
+
         return " | ".join(parts)
 
 

@@ -1,6 +1,6 @@
 {
   "total_records": 1000,
-  "failure_candidates": 589,
+  "failure_candidates": 478,
   "checkpoints": [
     1,
     5,
@@ -58,25 +58,25 @@
     },
     {
       "k": 300,
-      "mean_max_sim": null,
-      "n_with_data": 0,
+      "mean_max_sim": 0.8764,
+      "n_with_data": 2,
       "n_total": 300
     },
     {
       "k": 500,
-      "mean_max_sim": null,
-      "n_with_data": 0,
+      "mean_max_sim": 0.8784,
+      "n_with_data": 13,
       "n_total": 500
     },
     {
       "k": 1000,
-      "mean_max_sim": null,
-      "n_with_data": 0,
+      "mean_max_sim": 0.8749,
+      "n_with_data": 43,
       "n_total": 1000
     }
   ],
-  "retrieval_quality_slope": null,
+  "retrieval_quality_slope": -3e-06,
   "slope_interpretation": "flat",
   "limitation": "SIMULATION LIMITATION: This curve is computed over a single batch of records treated as an ordered arrival stream (by list position, since batch_results.json has no per-record timestamp). The FAISS index was built once on the full corpus, so similarity scores are fixed regardless of processing order. A genuine learning curve requires incremental pipeline runs with the failure library rebuilt between batches. A flat or noisy curve is expected on single-batch data.",
-  "note": "Retrieval quality over 1000 records (batch order). Slope=None (flat). 589 failure candidates in batch."
+  "note": "Retrieval quality over 1000 records (batch order). Slope=-3e-06 (flat). 478 failure candidates in batch."
 }

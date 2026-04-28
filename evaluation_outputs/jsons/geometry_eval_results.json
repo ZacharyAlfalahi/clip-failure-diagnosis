@@ -2,56 +2,56 @@
   "signal_profiles": {
     "OOD": {
       "neighbourhood_purity": {
-        "n": 154,
-        "mean": 0.0288,
-        "std": 0.0269
+        "n": 22,
+        "mean": 0.0374,
+        "std": 0.0201
       },
       "mean_neighbour_distance": {
-        "n": 154,
-        "mean": 0.3966,
-        "std": 0.0418
+        "n": 22,
+        "mean": 0.3722,
+        "std": 0.0193
       },
       "local_density": {
-        "n": 154,
-        "mean": 2.5467,
-        "std": 0.2418
+        "n": 22,
+        "mean": 2.6931,
+        "std": 0.1291
       },
       "clip_confidence": {
-        "n": 154,
-        "mean": 0.399,
-        "std": 0.2495
+        "n": 22,
+        "mean": 0.0136,
+        "std": 0.0032
       },
       "clip_entropy": {
-        "n": 154,
-        "mean": 3.742,
-        "std": 1.5235
+        "n": 22,
+        "mean": 7.5621,
+        "std": 0.0238
       }
     },
     "BOUNDARY": {
       "neighbourhood_purity": {
-        "n": 435,
-        "mean": 0.0495,
-        "std": 0.037
+        "n": 456,
+        "mean": 0.0813,
+        "std": 0.0614
       },
       "mean_neighbour_distance": {
-        "n": 435,
-        "mean": 0.2671,
-        "std": 0.0479
+        "n": 456,
+        "mean": 0.2404,
+        "std": 0.0548
       },
       "local_density": {
-        "n": 435,
-        "mean": 3.8708,
-        "std": 0.7213
+        "n": 456,
+        "mean": 4.3963,
+        "std": 1.0671
       },
       "clip_confidence": {
-        "n": 435,
-        "mean": 0.3701,
-        "std": 0.2262
+        "n": 456,
+        "mean": 0.014,
+        "std": 0.0039
       },
       "clip_entropy": {
-        "n": 435,
-        "mean": 3.7309,
-        "std": 1.3416
+        "n": 456,
+        "mean": 7.5553,
+        "std": 0.0345
       }
     },
     "AMBIGUOUS": {
@@ -64,70 +64,68 @@
   },
   "separation_tests": {
     "neighbourhood_purity": {
-      "U": 19011.5,
-      "p": 1.3530806323086432e-15,
+      "U": 2348.5,
+      "p": 2.495032849065765e-05,
       "significant": true
     },
     "mean_neighbour_distance": {
-      "U": 66990.0,
-      "p": 4.681113859679967e-76,
+      "U": 10032.0,
+      "p": 2.2665346782671417e-15,
       "significant": true
     },
     "clip_confidence": {
-      "U": 35196.0,
-      "p": 0.34876224947562584,
+      "U": 4907.0,
+      "p": 0.8638633143932829,
       "significant": false
     },
     "clip_entropy": {
-      "U": 34394.0,
-      "p": 0.6205417780639347,
+      "U": 5331.0,
+      "p": 0.6191943956284879,
       "significant": false
     }
   },
   "class_counts": {
     "BOUNDARY": {
-      "class 7734744": 16,
-      "class 2356798": 15,
-      "lobster": 15,
-      "class 2346627": 13,
-      "flatworm": 12,
-      "pelican": 11,
-      "horseshoe crab": 9,
-      "class 2445715": 9,
-      "heron": 8,
+      "lobster": 14,
+      "horseshoe crab": 12,
+      "pelican": 10,
+      "sea anemone": 10,
+      "limousine": 10,
+      "crayfish": 10,
+      "sleeping bag": 9,
+      "chameleon": 9,
+      "ant": 8,
+      "snail": 8,
+      "ladybug": 8,
+      "king snake": 8,
       "lizard": 8,
-      "junco": 8,
-      "class 2325366": 8,
-      "ant": 7,
-      "class 2281787": 7,
-      "class 1687978": 7,
-      "class 9229709": 7,
-      "grasshopper": 6,
-      "puffer fish": 6,
-      "lynx": 6,
-      "centipede": 6
+      "mask": 7,
+      "chain": 7,
+      "bee": 7,
+      "hummingbird": 7,
+      "flatworm": 7,
+      "goldfinch": 7,
+      "box turtle": 7
     },
     "OOD": {
-      "shovel": 5,
-      "pineapple": 4,
-      "class 3291819": 4,
-      "tobacco shop": 4,
-      "class 7697537": 4,
-      "chocolate sauce": 3,
-      "class 3355925": 3,
-      "teddy bear": 3,
-      "streetcar": 3,
-      "class 3444034": 3,
-      "class 7714990": 3,
-      "class 3255030": 3,
-      "Windsor tie": 3,
-      "shoe shop": 3,
-      "missile": 3,
-      "hay bale": 3,
-      "submarine": 3,
-      "class 2676566": 3,
-      "ski": 3,
-      "typewriter": 3
+      "teddy bear": 2,
+      "spatula": 2,
+      "thatched roof": 2,
+      "window shade": 2,
+      "castle": 1,
+      "limousine": 1,
+      "Windsor tie": 1,
+      "king snake": 1,
+      "wooden spoon": 1,
+      "wig": 1,
+      "bucket": 1,
+      "chihuahua": 1,
+      "sewing machine": 1,
+      "bow tie": 1,
+      "tractor": 1,
+      "ocean liner": 1,
+      "streetcar": 1,
+      "whistle": 1
     }
   }
 }

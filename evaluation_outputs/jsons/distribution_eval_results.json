@@ -1,73 +1,73 @@
 {
   "counts": {
     "total": 1000,
-    "failures": 589,
-    "successes": 411,
-    "failure_rate": 0.589
+    "failures": 478,
+    "successes": 522,
+    "failure_rate": 0.478
   },
   "all": {
     "clip_confidence": [
-      0.4243,
-      0.2405
+      0.0154,
+      0.0046
     ],
     "clip_entropy": [
-      3.3608,
-      1.4304
+      7.5469,
+      0.0348
     ],
     "neighbourhood_purity": [
-      0.0561,
-      0.0449
+      0.2927,
+      0.2518
     ]
   },
   "failures": {
     "clip_confidence": [
-      0.3777,
-      0.2328
+      0.014,
+      0.0039
     ],
     "clip_entropy": [
-      3.7338,
-      1.3914
+      7.5556,
+      0.0341
     ],
     "neighbourhood_purity": [
-      0.0441,
-      0.0358
+      0.2424,
+      0.2185
     ],
-    "pct_ood": 26.1,
-    "pct_boundary": 73.9,
+    "pct_ood": 4.6,
+    "pct_boundary": 95.4,
     "pct_ambiguous": 0.0,
-    "most_common_class": "class 7734744",
-    "most_common_class_count": 17,
-    "least_common_class": "class 2317335",
+    "most_common_class": "lobster",
+    "most_common_class_count": 14,
+    "least_common_class": "flamingo",
     "least_common_class_count": 1
   },
   "successes": {
     "clip_confidence": [
-      0.491,
-      0.2356
+      0.0167,
+      0.0047
     ],
     "clip_entropy": [
-      2.8263,
-      1.3109
+      7.5389,
+      0.0335
     ],
     "neighbourhood_purity": [
-      0.0734,
-      0.0507
+      0.3387,
+      0.2708
     ]
   },
   "geo_type_counts": {
-    "BOUNDARY": 435,
-    "OOD": 154
+    "BOUNDARY": 456,
+    "OOD": 22
   },
   "fail_class_top10": {
-    "class 7734744": 17,
-    "class 2356798": 15,
-    "lobster": 15,
-    "class 2346627": 13,
-    "flatworm": 12,
-    "pelican": 11,
-    "horseshoe crab": 9,
-    "class 2445715": 9,
-    "pineapple": 8,
-    "grasshopper": 8
+    "lobster": 14,
+    "horseshoe crab": 12,
+    "limousine": 11,
+    "pelican": 10,
+    "sea anemone": 10,
+    "crayfish": 10,
+    "sleeping bag": 9,
+    "king snake": 9,
+    "chameleon": 9,
+    "ant": 8
   }
 }

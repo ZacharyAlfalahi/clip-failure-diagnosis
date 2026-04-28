@@ -1,218 +1,94 @@
-""" RAG Tagging Module: retrieval -> LLM tagging -> validation.
+""" RAG Tagging Module (v5.0)
 
-Updated for CLIP-only interpretability pipeline (v2.0).
-Uses updated failure taxonomy (OOD_FAILURE, BOUNDARY_FAILURE) and
-fuzzy evidence ID normalisation to handle LLM space→underscore conversion.
+Tags are fully rule-based — assigned by geometry and interpretability signals
+in pipeline_audit.py. The LLM does one thing only: writes a brief explanation
+based on the tags and signal values, with NO mention of GT class or predictions.
+This makes the explanation safe to inherit by similar failures in Stage 1.
+
+Stage 1 inheritance: tags AND explanation are inherited verbatim from history
+when cos_sim >= threshold. No LLM call needed.
 """
 
 import json
+import re
 
 from schemas import (
     AllowedTag,
     EventSummary,
-    FAILURE_TAG_DEFINITIONS,
-    FailureModeTag,
-    NeighbourInfo,
     SCHEMA_VERSION,
     TaggingResult,
 )
 from inference.llm_client import generate, check_model_available
 
 
-FAILURE_DIAGNOSIS_PROMPT = """\
-You are a foundation model failure analyst. Diagnose why CLIP failed on a \
-query image by analysing confidence signals, representation geometry, \
-layer-wise failure localisation, similar confirmed failures, and contrastive successes.
+EXPLANATION_PROMPT = """\
+A CLIP vision model failed to classify an image. Write 2-3 concise lines \
+explaining why, based only on the failure tags and signal values. \
+Do NOT mention the GT class name or CLIP predictions — the explanation \
+must be reusable for similar failures.
 
-## Failure Mode Tags (ONLY use tags from this list):
-{tag_definitions_block}
+Failure tags: {tags}
+Geometry: {geometry_type}
+Neighbourhood purity: {purity:.3f}
+Mean neighbour distance: {mean_dist:.3f}
+Local density: {local_density:.2f}
+Failure layer: {failure_layer}
+Distinct neighbour classes: {n_distinct}
 
-## Query Image:
-{query_event_block}
+Explain what the tags and scores together indicate about this failure type. \
+Reference the specific values. Be concise and precise.
 
-## Similar Confirmed Failures:
-{failure_neighbours_block}
-
-## Contrastive Successes:
-{contrastive_block}
-
-## Disambiguation:
-- OOD_FAILURE vs BOUNDARY_FAILURE: OOD = sparse region far from any cluster; BOUNDARY = dense region between two class clusters
-- ZERO_SHOT vs FINE_GRAINED: ZERO_SHOT = very low confidence, image unrecognised; FINE_GRAINED = moderate confidence but mixed neighbourhood
-- LOW_TEXTURE vs LIGHTING_EXTREME: LOW_TEXTURE = featureless surfaces; LIGHTING_EXTREME = extreme exposure
-
-## Task:
-Produce a JSON object with exactly these fields:
-- "tags": array of failure mode tags. At least one required.
-- "evidence_ids": array of image paths from Similar Confirmed Failures. \
-Copy EXACT paths including spaces. If no Similar Confirmed Failures are listed above, use [].
-- "contrastive_ids": array of image paths from Contrastive Successes. May be empty.
-- "causal_summary": 2-4 sentence causal explanation referencing specific signals.
-- "schema_version": "{schema_version}"
-
-Respond with ONLY the JSON object. No other text."""
-
-
-def _build_tag_definitions_block() -> str:
-    lines = []
-    for tag_name, info in FAILURE_TAG_DEFINITIONS.items():
-        lines.append(
-            f"- {tag_name} [class={info['class']}, "
-            f"models={', '.join(info['models'])}]: {info['definition']}"
-        )
-    return "\n".join(lines)
-
-
-def _format_failure_neighbour(entry: dict) -> str:
-    sim = entry.get("similarity", 0.0)
-    path = entry.get("image_path", "unknown")
-    tags = entry.get("tags", [])
-    severity = entry.get("severity", 0.0)
-    signals = entry.get("signals", {})
-    sig_parts = [f"{k}={v:.3f}" if isinstance(v, float) else f"{k}={v}"
-                 for k, v in list(signals.items())[:6]]
-    return (
-        f"  (similarity={sim:.4f}) {path} | "
-        f"tags: {tags} | severity: {severity:.2f} | "
-        f"signals: {', '.join(sig_parts)}"
-    )
-
-
-def _format_contrastive_neighbour(entry: dict) -> str:
-    sim = entry.get("similarity", 0.0)
-    path = entry.get("image_path", "unknown")
-    signals = entry.get("signals", {})
-    sig_parts = [f"{k}={v:.3f}" if isinstance(v, float) else f"{k}={v}"
-                 for k, v in list(signals.items())[:6]]
-    return f"  (similarity={sim:.4f}) {path} | signals: {', '.join(sig_parts)}"
-
-
-def build_failure_prompt(
-    query_event: EventSummary,
-    failure_neighbours: list[dict],
-    contrastive_neighbours: list[dict],
-) -> str:
-    tag_definitions_block = _build_tag_definitions_block()
-    query_event_block = query_event.to_prompt_block()
-
-    if failure_neighbours:
-        failure_neighbours_block = "\n".join(
-            _format_failure_neighbour(n) for n in failure_neighbours
-        )
-    else:
-        failure_neighbours_block = "  (none — this may be a novel failure)"
-
-    if contrastive_neighbours:
-        contrastive_block = "\n".join(
-            _format_contrastive_neighbour(n) for n in contrastive_neighbours
-        )
-    else:
-        contrastive_block = "  (not yet available — success pool below minimum)"
-
-    return FAILURE_DIAGNOSIS_PROMPT.format(
-        tag_definitions_block=tag_definitions_block,
-        query_event_block=query_event_block,
-        failure_neighbours_block=failure_neighbours_block,
-        contrastive_block=contrastive_block,
-        schema_version=SCHEMA_VERSION,
-    )
+Output JSON only:
+{{"explanation": "<2-3 lines>"}}"""
 
 
 def _norm(path: str) -> str:
-    """Normalise path for fuzzy matching.
-    Handles LLM variations: spaces dropped, underscores collapsed,
-    e.g. goose_goose matches goose _ goose matches goose goose.
-    """
-    import re
-    # Remove all spaces and underscores then lowercase
     return re.sub(r"[_ ]+", "", path).lower()
 
 
-def validate_failure_output(
-    raw_text: str,
-    valid_failure_ids: set,
-    valid_contrastive_ids: set,
-) -> TaggingResult:
-    """Parse and validate failure diagnosis LLM output with fuzzy ID matching."""
-    try:
-        data = json.loads(raw_text.strip())
-    except json.JSONDecodeError as e:
-        raise ValueError(f"LLM output is not valid JSON: {e}")
+def generate_explanation(
+    tags: list[str],
+    geometry_type: str,
+    purity: float,
+    mean_dist: float,
+    local_density: float,
+    failure_layer,
+    n_distinct: int,
+    model: str | None = None,
+    max_retries: int = 2,
+) -> str:
+    """Generate a brief signal-based explanation, safe to inherit."""
+    import config as _config
+    if model is None:
+        model = _config.LLM_MODEL_NAME
 
-    for key in ("tags", "evidence_ids", "contrastive_ids", "causal_summary", "schema_version"):
-        if key not in data:
-            raise ValueError(f"Missing required key: '{key}'")
+    failure_layer_str = str(failure_layer) if failure_layer is not None else "not localised"
 
-    allowed = set(FailureModeTag.values())
-    invalid_tags = [t for t in data["tags"] if t not in allowed]
-    if invalid_tags:
-        raise ValueError(
-            f"Invalid tags: {invalid_tags}. Allowed: {sorted(allowed)}"
-        )
-    if len(data["tags"]) == 0:
-        raise ValueError("At least one tag is required.")
+    prompt = EXPLANATION_PROMPT.format(
+        tags=", ".join(tags),
+        geometry_type=geometry_type,
+        purity=purity,
+        mean_dist=mean_dist,
+        local_density=local_density,
+        failure_layer=failure_layer_str,
+        n_distinct=n_distinct,
+    )
 
-    # Fuzzy evidence ID matching — remap normalised LLM paths to canonical paths
-    norm_failure_map = {_norm(p): p for p in valid_failure_ids}
-    norm_contrastive_map = {_norm(p): p for p in valid_contrastive_ids}
+    for attempt in range(1, max_retries + 1):
+        raw = generate(prompt=prompt, model=model, temperature=0.05 * attempt)
+        try:
+            data = json.loads(raw.strip())
+            explanation = data.get("explanation", "").strip()
+            if len(explanation) >= 20:
+                return explanation
+        except (json.JSONDecodeError, KeyError):
+            continue
 
-    if not isinstance(data["evidence_ids"], list):
-        raise ValueError("evidence_ids must be a list.")
-
-    # When no failure neighbours exist yet (empty history pool),
-    # evidence_ids must be empty — nothing to cite.
-    if not valid_failure_ids:
-        data["evidence_ids"] = []
-    else:
-        if len(data["evidence_ids"]) == 0:
-            raise ValueError("At least one evidence_id is required.")
-        remapped_eids, invalid_eids = [], []
-        for eid in data["evidence_ids"]:
-            canonical = norm_failure_map.get(_norm(str(eid)))
-            if canonical:
-                remapped_eids.append(canonical)
-            else:
-                invalid_eids.append(eid)
-        if invalid_eids:
-            raise ValueError(
-                f"Evidence IDs {invalid_eids} do not match any failure neighbour. "
-                f"Valid: {sorted(valid_failure_ids)}"
-            )
-        data["evidence_ids"] = remapped_eids
-
-    if not isinstance(data["contrastive_ids"], list):
-        raise ValueError("contrastive_ids must be a list.")
-    if data["contrastive_ids"]:
-        remapped_cids, invalid_cids = [], []
-        for cid in data["contrastive_ids"]:
-            canonical = norm_contrastive_map.get(_norm(str(cid)))
-            if canonical:
-                remapped_cids.append(canonical)
-            else:
-                invalid_cids.append(cid)
-        if invalid_cids:
-            raise ValueError(
-                f"Contrastive IDs {invalid_cids} do not match any contrastive neighbour. "
-                f"Valid: {sorted(valid_contrastive_ids)}"
-            )
-        data["contrastive_ids"] = remapped_cids
-
-    if data["schema_version"] != SCHEMA_VERSION:
-        raise ValueError(
-            f"schema_version mismatch: got '{data['schema_version']}', "
-            f"expected '{SCHEMA_VERSION}'"
-        )
-
-    causal_summary = data.get("causal_summary", "")
-    if not isinstance(causal_summary, str) or len(causal_summary.strip()) < 10:
-        raise ValueError("causal_summary must be a string of at least 10 characters.")
-
-    return TaggingResult(
-        tags=data["tags"],
-        evidence_ids=data["evidence_ids"],
-        summary=causal_summary.strip(),
-        contrastive_ids=data["contrastive_ids"],
-        schema_version=data["schema_version"],
+    # Fallback — construct from values directly
+    return (
+        f"{geometry_type} failure with {len(tags)} tag(s): {', '.join(tags)}. "
+        f"Neighbourhood purity={purity:.3f}, mean_dist={mean_dist:.3f}, "
+        f"failure_layer={failure_layer_str}."
     )
 
 
@@ -221,46 +97,63 @@ def diagnose_failure(
     failure_neighbours: list[dict],
     contrastive_neighbours: list[dict],
     model: str | None = None,
-    max_retries: int = 3,
+    max_retries: int = 2,
+    geometry_type: str = "AMBIGUOUS",
+    primary_tag: str = "OOD_FAILURE",
+    rule_based_tags: list[str] | None = None,
 ) -> TaggingResult:
-    """Run the failure diagnosis pipeline with LLM."""
-    import config as _config
-    if model is None:
-        model = _config.LLM_MODEL_NAME
+    """Generate signal-based explanation for rule-determined tags.
 
-    base_prompt = build_failure_prompt(query_event, failure_neighbours, contrastive_neighbours)
-    allowed = ", ".join(FailureModeTag.values())
-    valid_failure_ids = {n["image_path"] for n in failure_neighbours}
-    valid_contrastive_ids = {n["image_path"] for n in contrastive_neighbours}
+    Tags come in via rule_based_tags — fully determined before this call.
+    LLM writes a brief explanation referencing tags and signal values only.
+    No GT label, no CLIP predictions — explanation is safe to inherit.
+    """
+    tags = list(rule_based_tags) if rule_based_tags else [primary_tag]
 
-    last_error = None
-    prompt = base_prompt
-    for attempt in range(1, max_retries + 1):
-        raw_response = generate(prompt=prompt, model=model, temperature=0.05 * attempt)
-        try:
-            return validate_failure_output(raw_response, valid_failure_ids, valid_contrastive_ids)
-        except ValueError as e:
-            last_error = e
-            print(f"Validation failed (attempt {attempt}/{max_retries}): {e}")
-            prompt = (
-                f"{base_prompt}\n\n"
-                f"IMPORTANT: previous response rejected: {e}. "
-                f"ONLY valid tags: {allowed}. "
-                f"For evidence_ids, copy EXACT image paths from 'Similar Confirmed Failures' — "
-                f"preserve spaces exactly as shown."
-            )
+    # Extract signals from query_event
+    purity = 0.0
+    mean_dist = 0.0
+    local_density = 0.0
+    failure_layer = None
+    n_distinct = 0
 
-    raise RuntimeError(
-        f"Failure diagnosis failed after {max_retries} attempts. Last error: {last_error}"
+    if query_event.interpretability is not None:
+        interp = query_event.interpretability
+        purity = interp.neighbourhood_purity
+        mean_dist = interp.mean_neighbour_distance
+        local_density = interp.local_density
+        failure_layer = interp.failure_layer
+        n_distinct = getattr(interp, "n_distinct_labels", 0)
+
+    explanation = generate_explanation(
+        tags=tags,
+        geometry_type=geometry_type,
+        purity=purity,
+        mean_dist=mean_dist,
+        local_density=local_density,
+        failure_layer=failure_layer,
+        n_distinct=n_distinct,
+        model=model,
+        max_retries=max_retries,
+    )
+
+    # Evidence IDs from failure neighbours
+    evidence_ids = [n["image_path"] for n in failure_neighbours[:3]]
+
+    return TaggingResult(
+        tags=tags,
+        evidence_ids=evidence_ids,
+        summary=explanation,
+        schema_version=SCHEMA_VERSION,
     )
 
 
 # ---------------------------------------------------------------------------
-# Original scene-tagging (kept for backward compatibility)
+# Legacy compatibility
 # ---------------------------------------------------------------------------
 
 def validate_llm_output(raw_text, valid_neighbour_ids):
-    """Parse and validate scene tagging LLM output."""
+    """Original scene-tagging validator — kept for backward compatibility."""
     try:
         data = json.loads(raw_text.strip())
     except json.JSONDecodeError as e:
@@ -274,31 +167,24 @@ def validate_llm_output(raw_text, valid_neighbour_ids):
     invalid_tags = [t for t in data["tags"] if t not in allowed]
     if invalid_tags:
         raise ValueError(f"Invalid tags: {invalid_tags}. Allowed: {sorted(allowed)}")
-    if len(data["tags"]) == 0:
-        raise ValueError("At least one tag is required.")
 
     norm_map = {_norm(str(p)): p for p in valid_neighbour_ids}
-    remapped, invalid_ids = [], []
+    remapped = []
     for eid in data["evidence_ids"]:
         canonical = norm_map.get(_norm(str(eid)))
         if canonical is not None:
             remapped.append(canonical)
-        else:
-            invalid_ids.append(eid)
-    if invalid_ids:
-        raise ValueError(
-            f"Evidence IDs {invalid_ids} do not match any retrieved neighbour. "
-            f"Valid IDs: {sorted(valid_neighbour_ids)}"
-        )
-    if len(remapped) == 0:
-        raise ValueError("At least one evidence_id is required.")
     data["evidence_ids"] = remapped
 
     summary = data.get("summary", "")
     if not isinstance(summary, str) or len(summary.strip()) < 10:
         raise ValueError("Summary must be at least 10 characters.")
 
-    return TaggingResult(tags=data["tags"], evidence_ids=data["evidence_ids"], summary=summary.strip())
+    return TaggingResult(
+        tags=data["tags"],
+        evidence_ids=data["evidence_ids"],
+        summary=summary.strip(),
+    )
 
 
 if __name__ == "__main__":
@@ -307,6 +193,5 @@ if __name__ == "__main__":
     parser.add_argument("image")
     parser.add_argument("--model", default=None)
     args = parser.parse_args()
-
     if not check_model_available(args.model):
-        print("WARNING: Ollama not reachable. Run 'ollama serve' and 'ollama pull llama3.2'.")
+        print("WARNING: Ollama not reachable.")

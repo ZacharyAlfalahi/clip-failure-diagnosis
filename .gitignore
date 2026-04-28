@@ -4,19 +4,20 @@ imagenet-a/
 *.tar
 
 # FAISS index files
-*.index
-*.index.paths
+# *.index
+# *.index.paths
+# *.index.meta
 *.bin
 
 # Pickle data files
-*.pkl*
+# *.pkl*
 *.meta
 
 # SAM/DINO files
 *.pth
 
 # Results json
-*.json
+# *.json
 
 # Python
 __pycache__/
@@ -33,7 +34,3 @@ venv/
 # IDE
 .vscode/
 .idea/
-
-# Dashboard files
-dashboard/mock_data/review_actions.json
-report/

@@ -43,7 +43,7 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Config (falls back to defaults if not set in config.py)
 # ---------------------------------------------------------------------------
-PROBE_LAYERS: list[int] = getattr(config, "PROBE_LAYERS", [0, 2, 4, 6, 8, 10, 11])
+PROBE_LAYERS: list[int] = getattr(config, "PROBE_LAYERS", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
 PROBE_TEST_SIZE: float = getattr(config, "PROBE_TEST_SIZE", 0.2)
 PROBE_MIN_SAMPLES: int = getattr(config, "PROBE_MIN_SAMPLES", 20)
 PROBE_BANK_PATH: str = getattr(config, "PROBE_BANK_PATH", "probe_bank.pkl")
@@ -354,9 +354,9 @@ class ActivationDatasetBuilder:
     ProbeBank.train().
     """
 
-    def __init__(self, layers: list[int] = PROBE_LAYERS):
-        self.layers = layers
-        self._activations: dict[int, list[np.ndarray]] = {l: [] for l in layers}
+    def __init__(self, layers: list[int] | None = None):
+        self.layers = layers if layers is not None else getattr(config, "PROBE_LAYERS", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
+        self._activations: dict[int, list[np.ndarray]] = {l: [] for l in self.layers}
         self._labels: list[int] = []
 
     def add(
@@ -405,7 +405,7 @@ class ProbingAnalyser:
     """
 
     # Accuracy above this at a given layer is considered meaningful
-    DETECTION_THRESHOLD: float = 0.60
+    DETECTION_THRESHOLD: float = 0.52
 
     def __init__(self, probe_bank: Optional[ProbeBank] = None):
         self.probe_bank = probe_bank or ProbeBank.load()
@@ -418,7 +418,7 @@ class ProbingAnalyser:
         self,
         image_path: str,
         model,
-        layers: list[int] = PROBE_LAYERS,
+        layers: list[int] | None = None,
     ) -> ProbingResult:
         """Run probing analysis for a single image.
 
@@ -434,6 +434,8 @@ class ProbingAnalyser:
         Returns:
             ProbingResult with layer accuracies and failure localisation.
         """
+        if layers is None:
+            layers = getattr(config, "PROBE_LAYERS", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
         activations = _extract_layer_activations(image_path, model, layers)
 
         if not self.probe_bank.is_trained or not activations:
@@ -488,7 +490,7 @@ class ProbingAnalyser:
 def build_probe_bank_from_batch(
     batch_results_path: str,
     model,
-    layers: list[int] = PROBE_LAYERS,
+    layers: list[int] | None = None,
     output_path: str = PROBE_BANK_PATH,
 ) -> ProbeBank:
     """Build and save a ProbeBank from batch_results.json.

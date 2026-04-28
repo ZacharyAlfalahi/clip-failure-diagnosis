@@ -1,23 +1,23 @@
 {
   "n_total": 1000,
-  "n_with_confidence": 589,
-  "n_missing_confidence": 411,
+  "n_with_confidence": 478,
+  "n_missing_confidence": 522,
   "overall": {
-    "n": 589,
-    "mean": 0.7331,
-    "std": 0.0887,
+    "n": 478,
+    "mean": 0.7581,
+    "std": 0.0791,
     "min": 0.0,
-    "median": 0.7429,
-    "max": 0.9145
+    "median": 0.7625,
+    "max": 0.9355
   },
   "by_decision": {
     "auto_failure_tag": {
-      "n": 172,
-      "mean": 0.7774,
-      "std": 0.0638,
-      "min": 0.5617,
-      "median": 0.7871,
-      "max": 0.9145
+      "n": 442,
+      "mean": 0.7642,
+      "std": 0.0692,
+      "min": 0.5615,
+      "median": 0.7651,
+      "max": 0.9355
     },
     "novel_failure_review": {
       "n": 1,
@@ -28,20 +28,20 @@
       "max": 0.0
     },
     "send_to_review": {
-      "n": 416,
-      "mean": 0.7166,
-      "std": 0.0842,
-      "min": 0.4258,
-      "median": 0.7226,
-      "max": 0.8989
+      "n": 35,
+      "mean": 0.7032,
+      "std": 0.0712,
+      "min": 0.4803,
+      "median": 0.7071,
+      "max": 0.8243
     }
   },
-  "dominant_value": 0.71,
+  "dominant_value": 0.8431,
   "dominant_value_count": 3,
-  "dominant_value_fraction": 0.0051,
+  "dominant_value_fraction": 0.0063,
   "variance_flag": true,
   "variance_flag_severity": "low_variance",
-  "variance_flag_reason": "Variance=0.007868 < threshold 0.01.",
+  "variance_flag_reason": "Variance=0.006257 < threshold 0.01.",
   "calibration_bins": [
     {
       "bin_index": 0,
@@ -89,7 +89,7 @@
       "bin_lo": 0.4,
       "bin_hi": 0.5,
       "bin_midpoint": 0.45,
-      "n_events": 6,
+      "n_events": 1,
       "n_failure_routed": 0,
       "failure_rate": 0.0
     },
@@ -99,7 +99,7 @@
       "bin_lo": 0.5,
       "bin_hi": 0.6,
       "bin_midpoint": 0.55,
-      "n_events": 29,
+      "n_events": 7,
       "n_failure_routed": 0,
       "failure_rate": 0.0
     },
@@ -109,7 +109,7 @@
       "bin_lo": 0.6,
       "bin_hi": 0.7,
       "bin_midpoint": 0.65,
-      "n_events": 153,
+      "n_events": 85,
       "n_failure_routed": 0,
       "failure_rate": 0.0
     },
@@ -119,7 +119,7 @@
       "bin_lo": 0.7,
       "bin_hi": 0.8,
       "bin_midpoint": 0.75,
-      "n_events": 255,
+      "n_events": 237,
       "n_failure_routed": 0,
       "failure_rate": 0.0
     },
@@ -129,7 +129,7 @@
       "bin_lo": 0.8,
       "bin_hi": 0.9,
       "bin_midpoint": 0.85,
-      "n_events": 143,
+      "n_events": 144,
       "n_failure_routed": 0,
       "failure_rate": 0.0
     },
@@ -139,11 +139,11 @@
       "bin_lo": 0.9,
       "bin_hi": 1.0,
       "bin_midpoint": 0.95,
-      "n_events": 2,
+      "n_events": 3,
       "n_failure_routed": 0,
       "failure_rate": 0.0
     }
   ],
-  "overall_failure_rate": 0.0017,
+  "overall_failure_rate": 0.0021,
   "note": "Variance flag: low_variance. 3/10 bins empty. Well-calibrated confidence should show declining failure_rate as confidence rises."
 }

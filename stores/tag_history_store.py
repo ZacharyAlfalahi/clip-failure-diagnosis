@@ -30,16 +30,35 @@ HISTORY_META_PATH  = HISTORY_INDEX_PATH + ".meta"
 
 
 # ---------------------------------------------------------------------------
-# Embed a single image (image-only, no text fusion)
+# Embed a single image with optional text caption (multimodal fusion)
 # ---------------------------------------------------------------------------
 
-def embed_image(image_path: str, model: SentenceTransformer) -> np.ndarray:
-    """Return a normalised float32 CLIP embedding for one image."""
+def embed_image(image_path: str, model: SentenceTransformer, caption: str | None = None, alpha: float = 0.7) -> np.ndarray:
+    """Return a normalised float32 CLIP embedding for one image.
+
+    When a caption is provided, fuses image and text embeddings with the
+    same alpha weighting used when building the FAISS index, keeping
+    query and index embeddings in the same space.
+
+    Args:
+        image_path: Path to the image file.
+        model: Loaded SentenceTransformer (CLIP).
+        caption: Optional GT label prompt e.g. "a photo of a goldfinch".
+                 If None, falls back to image-only embedding.
+        alpha: Image embedding weight (default 0.7, matching index build).
+    """
     image = Image.open(image_path).convert("RGB")
-    emb = model.encode(image, convert_to_numpy=True)
-    emb = np.array(emb, dtype=np.float32).reshape(1, -1)
-    faiss.normalize_L2(emb)
-    return emb  # shape (1, dim)
+    image_emb = model.encode(image, convert_to_numpy=True).astype(np.float32)
+
+    if caption:
+        text_emb = model.encode(caption, convert_to_numpy=True).astype(np.float32)
+        combined = alpha * image_emb + (1 - alpha) * text_emb
+    else:
+        combined = image_emb
+
+    combined = np.array(combined, dtype=np.float32).reshape(1, -1)
+    faiss.normalize_L2(combined)
+    return combined  # shape (1, dim)
 
 
 # ---------------------------------------------------------------------------

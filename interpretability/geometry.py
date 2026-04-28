@@ -97,6 +97,7 @@ def analyse_geometry(
     faiss_index,
     data_dict: dict,
     k: int = GEOMETRY_K_NEIGHBOURS,
+    gt_caption: str | None = None,
 ) -> GeometryResult:
     """Characterise where an image sits in CLIP embedding space.
 
@@ -106,14 +107,23 @@ def analyse_geometry(
         faiss_index: The main FAISS index of dataset embeddings.
         data_dict: Metadata dict keyed by image ID (same as pipeline).
         k: Number of neighbours to retrieve.
+        gt_caption: GT label prompt e.g. "a photo of a goldfinch". When
+            provided, FAISS query uses multimodal (image + text) embedding
+            matching the space the index was built in.
 
     Returns:
         GeometryResult with failure type, distances, and geometry summary.
     """
     try:
         image = Image.open(image_path).convert("RGB")
-        emb = model.encode(image, convert_to_numpy=True)
-        emb = np.array(emb, dtype=np.float32).reshape(1, -1)
+        img_emb = model.encode(image, convert_to_numpy=True).astype(np.float32)
+
+        if gt_caption:
+            text_emb = model.encode(gt_caption, convert_to_numpy=True).astype(np.float32)
+            emb = (0.7 * img_emb + 0.3 * text_emb).astype(np.float32).reshape(1, -1)
+        else:
+            emb = img_emb.reshape(1, -1)
+
         faiss.normalize_L2(emb)
     except Exception as e:
         logger.warning("Geometry: failed to embed %s: %s", image_path, e)
@@ -128,17 +138,16 @@ def analyse_geometry(
     cos_sims = distances[0]       # IndexFlatIP returns inner products = cosine sims after L2 norm
     cos_distances = 1.0 - cos_sims
 
-    # Collect neighbour labels
+    # Collect neighbour labels from ImageNet-A ground truth
     all_items = list(data_dict.values())
     labels: list[str] = []
     for idx in indices[0]:
         if idx < 0 or idx >= len(all_items):
             continue
         entry = all_items[int(idx)] or {}
-        for det in entry.get("detections", []):
-            lbl = det.get("label", "")
-            if lbl:
-                labels.append(lbl)
+        lbl = entry.get("ground_truth_label", "")
+        if lbl:
+            labels.append(lbl)
 
     # Neighbourhood statistics
     mean_dist = float(np.mean(cos_distances))
@@ -238,10 +247,9 @@ def compute_class_centroids(
             image = Image.open(image_path).convert("RGB")
             emb = model.encode(image, convert_to_numpy=True).astype(np.float32)
             faiss.normalize_L2(emb.reshape(1, -1))
-            for det in item.get("detections", []):
-                lbl = det.get("label", "")
-                if lbl:
-                    label_embeddings[lbl].append(emb.flatten())
+            lbl = item.get("ground_truth_label", "")
+            if lbl:
+                label_embeddings[lbl].append(emb.flatten())
         except Exception:
             continue
 
