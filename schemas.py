@@ -56,22 +56,6 @@ class ModelSignals:
     spatial_semantic_consistency: float = 0.0
     spatial_semantic_inconsistent: bool = False
     clip_retrieval_instability: Optional[float] = None
-    # Legacy fields kept as None for dashboard compatibility
-    sam_iou_score: Optional[float] = None
-    sam_stability_score: Optional[float] = None
-    sam_boundary_ambiguity: Optional[float] = None
-    no_mask_fail: Optional[bool] = None
-    low_detection_confidence: Optional[bool] = None
-    coverage_detection_consistency: Optional[float] = None
-    coverage_detection_inconsistent: Optional[bool] = None
-    structure_embedding_inconsistent: Optional[bool] = None
-    sam_fragmentation_index: Optional[float] = None
-    sam_prompt_sensitivity: Optional[float] = None
-    dino_detection_confidence: Optional[float] = None
-    dino_detection_count: Optional[int] = None
-    dino_box_entropy: Optional[float] = None
-    dino_localization_stability: Optional[float] = None
-    dino_clip_label_agreement: Optional[float] = None
 
     def to_dict(self) -> dict:
         return {k: v for k, v in self.__dict__.items() if v is not None}

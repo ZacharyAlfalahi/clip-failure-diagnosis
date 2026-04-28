@@ -39,11 +39,7 @@ def query_event() -> EventSummary:
             clip_confidence=0.3,
             clip_entropy=4.2,
             clip_neighbourhood_purity=0.35,
-            sam_iou_score=0.25,
-            sam_stability_score=0.6,
             clip_retrieval_instability=0.7,
-            sam_prompt_sensitivity=0.8,
-            sam_fragmentation_index=3.5,
         ),
         disagreement=CrossModelDisagreement(
             scene_consistency_score=0.0,
@@ -59,14 +55,14 @@ def failure_neighbours() -> list[dict]:
             "image_path": "images/fail_1.jpg",
             "tags": ["ZERO_SHOT_CONFUSION"],
             "severity": 0.9,
-            "signals": {"clip_confidence": 0.2, "dino_detection_confidence": 0.3},
+            "signals": {"clip_confidence": 0.2},
             "similarity": 0.88,
         },
         {
             "image_path": "images/fail_2.jpg",
             "tags": ["BOUNDARY_AMBIGUITY"],
             "severity": 0.7,
-            "signals": {"clip_confidence": 0.4, "sam_iou_score": 0.2},
+            "signals": {"clip_confidence": 0.4},
             "similarity": 0.82,
         },
     ]
@@ -77,7 +73,7 @@ def contrastive_neighbours() -> list[dict]:
     return [
         {
             "image_path": "images/succ_1.jpg",
-            "signals": {"clip_confidence": 0.9, "dino_detection_confidence": 0.85},
+            "signals": {"clip_confidence": 0.9},
             "similarity": 0.75,
         },
     ]

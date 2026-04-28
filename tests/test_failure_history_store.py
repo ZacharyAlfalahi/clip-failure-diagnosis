@@ -35,7 +35,7 @@ def _similar_emb(base: np.ndarray, noise: float = 0.05) -> np.ndarray:
 
 
 def _fake_signals() -> dict:
-    return {"clip_confidence": 0.8, "dino_detection_confidence": 0.7}
+    return {"clip_confidence": 0.8}
 
 
 # ---------------------------------------------------------------------------
