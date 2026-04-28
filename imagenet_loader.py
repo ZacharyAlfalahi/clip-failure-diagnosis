@@ -32,6 +32,7 @@ Failure definition (replaces confidence threshold heuristic):
 
 from __future__ import annotations
 
+import logging
 import os
 import pickle
 import random
@@ -43,6 +44,8 @@ from pathlib import Path
 from PIL import Image
 
 import config
+
+logger = logging.getLogger(__name__)
 
 IMAGENET_A_URL = "https://people.eecs.berkeley.edu/~hendrycks/imagenet-a.tar"
 IMAGENET_A_DIR = "imagenet-a"
@@ -180,6 +183,9 @@ def extract_data(
     Downloads ImageNet-A if not already present. Returns data_dict
     compatible with the full pipeline — same keys and structure as
     coco_downloader.py, plus ground_truth_label and ground_truth_synset.
+
+    Guarantees exactly sample_size images by shuffling and iterating until
+    the target is reached, regardless of skip rate.
     """
     random.seed(seed)
 
@@ -209,16 +215,27 @@ def extract_data(
     n_classes = len({s for _, s in all_samples})
     print(f"[ImageNet-A] {len(all_samples)} images across {n_classes} classes.")
 
-    if len(all_samples) > sample_size:
-        all_samples = random.sample(all_samples, sample_size)
-    print(f"[ImageNet-A] Sampled {len(all_samples)} images.")
+    if sample_size > len(all_samples):
+        print(f"[ImageNet-A] Warning: requested {sample_size} but only {len(all_samples)} available.")
+        sample_size = len(all_samples)
+
+    # Shuffle once then iterate in order — guarantees we scan everything
+    # without replacement until we hit the target
+    shuffled = all_samples[:]
+    random.shuffle(shuffled)
 
     image_data: dict = {}
     n_skipped = 0
 
-    for i, (img_path, synset_id) in enumerate(all_samples):
-        sample_id = f"imagenet_a_{i:05d}"
-        gt_label = SYNSET_TO_LABEL.get(synset_id, synset_id.replace("n0", "class "))
+    for img_path, synset_id in shuffled:
+        if len(image_data) >= sample_size:
+            break
+
+        gt_label = SYNSET_TO_LABEL.get(synset_id)
+        if gt_label is None:
+            logger.warning("Unknown synset '%s' for image '%s' — skipping.", synset_id, img_path)
+            n_skipped += 1
+            continue
 
         try:
             with Image.open(img_path) as img:
@@ -227,6 +244,7 @@ def extract_data(
             n_skipped += 1
             continue
 
+        sample_id = f"imagenet_a_{len(image_data):05d}"
         image_data[sample_id] = {
             "image_path": img_path,
             "captions": [CLIP_PROMPT_TEMPLATE.format(label=gt_label)],
@@ -241,8 +259,15 @@ def extract_data(
             "ground_truth_synset": synset_id,
         }
 
-    print(f"[ImageNet-A] data_dict: {len(image_data)} images "
-          f"({n_skipped} skipped).")
+    if len(image_data) < sample_size:
+        print(
+            f"[ImageNet-A] Warning: could only collect {len(image_data)} valid images "
+            f"(target={sample_size}, skipped={n_skipped}). "
+            f"All {len(all_samples)} source images were exhausted."
+        )
+    else:
+        print(f"[ImageNet-A] ✓ Collected exactly {len(image_data)} images ({n_skipped} skipped).")
+
     return image_data
 
 
@@ -298,4 +323,22 @@ if __name__ == "__main__":
         pickle.dump(image_data, f)
 
     print(f"[ImageNet-A] Copied {copied} images to '{IMAGES_DIR}'.")
+
+    # Verify metadata and images/ are in sync — catches stale state early
+    meta_fnames = {Path(v["image_path"]).name for v in image_data.values()}
+    actual_fnames = {
+        p.name for p in Path(IMAGES_DIR).iterdir()
+        if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff"}
+    }
+    missing_from_disk = meta_fnames - actual_fnames
+    extra_on_disk = actual_fnames - meta_fnames
+    if missing_from_disk or extra_on_disk:
+        print(f"[ImageNet-A] WARNING: metadata/images mismatch detected!")
+        if missing_from_disk:
+            print(f"  In metadata but missing from images/: {missing_from_disk}")
+        if extra_on_disk:
+            print(f"  In images/ but not in metadata: {extra_on_disk}")
+        print(f"  Fix: rm -rf {IMAGES_DIR} image_metadata.pkl and re-run this script.")
+    else:
+        print(f"[ImageNet-A] ✓ Metadata and images/ are in sync ({len(meta_fnames)} images).")
     print("[ImageNet-A] Ready. Run: python -m indexing.faiss_clip_indexer")

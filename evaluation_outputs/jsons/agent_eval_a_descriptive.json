@@ -1,20 +1,20 @@
 {
   "n": 1000,
-  "failure_candidate_rate": 0.589,
-  "n_failure_candidates": 589,
+  "failure_candidate_rate": 0.478,
+  "n_failure_candidates": 478,
   "route_distribution": {
     "raw_decisions": {
-      "send_to_review": {
-        "count": 416,
-        "pct": 0.416
-      },
       "null": {
-        "count": 411,
-        "pct": 0.411
+        "count": 522,
+        "pct": 0.522
       },
       "auto_failure_tag": {
-        "count": 172,
-        "pct": 0.172
+        "count": 442,
+        "pct": 0.442
+      },
+      "send_to_review": {
+        "count": 35,
+        "pct": 0.035
       },
       "novel_failure_review": {
         "count": 1,
@@ -23,22 +23,22 @@
     },
     "normalised_decisions": {
       "send_to_review": {
-        "count": 828,
-        "pct": 0.828
+        "count": 558,
+        "pct": 0.558
       },
       "auto_accept": {
-        "count": 172,
-        "pct": 0.172
+        "count": 442,
+        "pct": 0.442
       }
     },
     "routing_route": {
       "rag_diagnosis": {
-        "count": 553,
-        "pct": 0.553
+        "count": 434,
+        "pct": 0.434
       },
-      "known_failure": {
-        "count": 35,
-        "pct": 0.035
+      "tag_history": {
+        "count": 43,
+        "pct": 0.043
       },
       "novel_failure": {
         "count": 1,
@@ -46,13 +46,17 @@
       }
     },
     "annotation_state": {
-      "human_review": {
-        "count": 416,
-        "pct": 0.416
-      },
       "auto_failure_tagged": {
-        "count": 172,
-        "pct": 0.172
+        "count": 399,
+        "pct": 0.399
+      },
+      "auto_accepted": {
+        "count": 43,
+        "pct": 0.043
+      },
+      "human_review": {
+        "count": 35,
+        "pct": 0.035
       },
       "novel_failure": {
         "count": 1,
@@ -62,279 +66,279 @@
   },
   "geometry_type_distribution": {
     "BOUNDARY": {
-      "count": 435,
-      "pct": 0.435
+      "count": 456,
+      "pct": 0.456
     },
     "OOD": {
-      "count": 154,
-      "pct": 0.154
+      "count": 22,
+      "pct": 0.022
     }
   },
   "confidence": {
     "agent_confidence": {
-      "n": 589,
-      "mean": 0.7331,
-      "std": 0.0887,
+      "n": 478,
+      "mean": 0.7581,
+      "std": 0.0791,
       "min": 0.0,
-      "median": 0.7429,
-      "max": 0.9145
+      "median": 0.7625,
+      "max": 0.9355
     },
     "llm_confidence": {
-      "n": 0,
-      "mean": null,
-      "std": null,
-      "min": null,
-      "median": null,
-      "max": null
+      "n": 43,
+      "mean": 0.8749,
+      "std": 0.0167,
+      "min": 0.8503,
+      "median": 0.8718,
+      "max": 0.9355
     },
     "quality_score": {
-      "n": 0,
-      "mean": null,
-      "std": null,
-      "min": null,
-      "median": null,
-      "max": null
+      "n": 43,
+      "mean": 0.8749,
+      "std": 0.0167,
+      "min": 0.8503,
+      "median": 0.8718,
+      "max": 0.9355
     },
     "evidence_strength": {
-      "n": 0,
-      "mean": null,
-      "std": null,
-      "min": null,
-      "median": null,
-      "max": null
+      "n": 43,
+      "mean": 0.8749,
+      "std": 0.0167,
+      "min": 0.8503,
+      "median": 0.8718,
+      "max": 0.9355
     }
   },
   "signal_summaries_by_decision": {
     "novel_failure_review": {
       "clip_confidence": {
         "n": 1,
-        "mean": 0.4974,
+        "mean": 0.0127,
         "std": 0.0,
-        "min": 0.4974,
-        "median": 0.4974,
-        "max": 0.4974
+        "min": 0.0127,
+        "median": 0.0127,
+        "max": 0.0127
       },
       "clip_entropy": {
         "n": 1,
-        "mean": 1.5677,
+        "mean": 7.5798,
         "std": 0.0,
-        "min": 1.5677,
-        "median": 1.5677,
-        "max": 1.5677
+        "min": 7.5798,
+        "median": 7.5798,
+        "max": 7.5798
       },
       "clip_neighbourhood_purity": {
         "n": 1,
-        "mean": 0.0386,
+        "mean": 0.0314,
         "std": 0.0,
-        "min": 0.0386,
-        "median": 0.0386,
-        "max": 0.0386
+        "min": 0.0314,
+        "median": 0.0314,
+        "max": 0.0314
       },
       "clip_margin": {
         "n": 1,
-        "mean": 0.0688,
+        "mean": 0.0031,
         "std": 0.0,
-        "min": 0.0688,
-        "median": 0.0688,
-        "max": 0.0688
+        "min": 0.0031,
+        "median": 0.0031,
+        "max": 0.0031
       },
       "failure_layer": {
-        "n": 0,
-        "mean": null,
-        "std": null,
-        "min": null,
-        "median": null,
-        "max": null
+        "n": 1,
+        "mean": 11.0,
+        "std": 0.0,
+        "min": 11.0,
+        "median": 11.0,
+        "max": 11.0
       },
       "mean_neighbour_distance": {
         "n": 1,
-        "mean": 0.2543,
+        "mean": 0.3274,
         "std": 0.0,
-        "min": 0.2543,
-        "median": 0.2543,
-        "max": 0.2543
+        "min": 0.3274,
+        "median": 0.3274,
+        "max": 0.3274
       },
       "neighbourhood_purity": {
         "n": 1,
-        "mean": 0.0386,
+        "mean": 0.0253,
         "std": 0.0,
-        "min": 0.0386,
-        "median": 0.0386,
-        "max": 0.0386
+        "min": 0.0253,
+        "median": 0.0253,
+        "max": 0.0253
       },
       "local_density": {
         "n": 1,
-        "mean": 3.9316,
+        "mean": 3.0543,
         "std": 0.0,
-        "min": 3.9316,
-        "median": 3.9316,
-        "max": 3.9316
+        "min": 3.0543,
+        "median": 3.0543,
+        "max": 3.0543
+      }
+    },
+    "send_to_review": {
+      "clip_confidence": {
+        "n": 35,
+        "mean": 0.0147,
+        "std": 0.0044,
+        "min": 0.0099,
+        "median": 0.0135,
+        "max": 0.03
+      },
+      "clip_entropy": {
+        "n": 35,
+        "mean": 7.547,
+        "std": 0.0444,
+        "min": 7.4099,
+        "median": 7.5619,
+        "max": 7.6063
+      },
+      "clip_neighbourhood_purity": {
+        "n": 35,
+        "mean": 0.0453,
+        "std": 0.0418,
+        "min": 0.0217,
+        "median": 0.0324,
+        "max": 0.2603
+      },
+      "clip_margin": {
+        "n": 35,
+        "mean": 0.0023,
+        "std": 0.0019,
+        "min": 0.0002,
+        "median": 0.0015,
+        "max": 0.0071
+      },
+      "failure_layer": {
+        "n": 35,
+        "mean": 6.8,
+        "std": 3.3789,
+        "min": 1.0,
+        "median": 7.0,
+        "max": 11.0
+      },
+      "mean_neighbour_distance": {
+        "n": 35,
+        "mean": 0.2896,
+        "std": 0.0478,
+        "min": 0.1605,
+        "median": 0.2976,
+        "max": 0.368
+      },
+      "neighbourhood_purity": {
+        "n": 35,
+        "mean": 0.0463,
+        "std": 0.0431,
+        "min": 0.0061,
+        "median": 0.0314,
+        "max": 0.2379
+      },
+      "local_density": {
+        "n": 35,
+        "mean": 3.5736,
+        "std": 0.7572,
+        "min": 2.7175,
+        "median": 3.3602,
+        "max": 6.2316
       }
     },
     "auto_failure_tag": {
       "clip_confidence": {
-        "n": 172,
-        "mean": 0.3964,
-        "std": 0.2329,
-        "min": 0.0727,
-        "median": 0.3424,
-        "max": 0.9936
+        "n": 442,
+        "mean": 0.014,
+        "std": 0.0038,
+        "min": 0.0087,
+        "median": 0.0129,
+        "max": 0.0354
       },
       "clip_entropy": {
-        "n": 172,
-        "mean": 3.4366,
-        "std": 1.3014,
-        "min": 0.0856,
-        "median": 3.6466,
-        "max": 5.8638
+        "n": 442,
+        "mean": 7.5563,
+        "std": 0.0331,
+        "min": 7.4219,
+        "median": 7.5618,
+        "max": 7.6107
       },
       "clip_neighbourhood_purity": {
-        "n": 172,
-        "mean": 0.0876,
-        "std": 0.0359,
-        "min": 0.0507,
-        "median": 0.0736,
-        "max": 0.2173
+        "n": 442,
+        "mean": 0.2585,
+        "std": 0.2192,
+        "min": 0.0473,
+        "median": 0.1931,
+        "max": 1.0
       },
       "clip_margin": {
-        "n": 172,
-        "mean": 0.2552,
-        "std": 0.2634,
-        "min": 0.0003,
-        "median": 0.1589,
-        "max": 0.992
+        "n": 442,
+        "mean": 0.002,
+        "std": 0.0024,
+        "min": 0.0,
+        "median": 0.0012,
+        "max": 0.016
       },
       "failure_layer": {
-        "n": 111,
-        "mean": 6.8378,
-        "std": 4.1947,
+        "n": 420,
+        "mean": 6.6595,
+        "std": 3.9207,
         "min": 0.0,
         "median": 8.0,
         "max": 11.0
       },
       "mean_neighbour_distance": {
-        "n": 172,
-        "mean": 0.2622,
-        "std": 0.059,
-        "min": 0.1653,
-        "median": 0.2468,
-        "max": 0.4837
+        "n": 442,
+        "mean": 0.2429,
+        "std": 0.0599,
+        "min": 0.1331,
+        "median": 0.2406,
+        "max": 0.4389
       },
       "neighbourhood_purity": {
-        "n": 172,
-        "mean": 0.0876,
-        "std": 0.0359,
-        "min": 0.0507,
-        "median": 0.0736,
-        "max": 0.2173
+        "n": 442,
+        "mean": 0.082,
+        "std": 0.0613,
+        "min": 0.0061,
+        "median": 0.0698,
+        "max": 0.4437
       },
       "local_density": {
-        "n": 172,
-        "mean": 3.9904,
-        "std": 0.808,
-        "min": 2.0673,
-        "median": 4.0515,
-        "max": 6.0492
-      }
-    },
-    "send_to_review": {
-      "clip_confidence": {
-        "n": 416,
-        "mean": 0.3696,
-        "std": 0.2326,
-        "min": 0.0601,
-        "median": 0.3057,
-        "max": 0.9856
-      },
-      "clip_entropy": {
-        "n": 416,
-        "mean": 3.8619,
-        "std": 1.406,
-        "min": 0.1619,
-        "median": 4.1781,
-        "max": 6.4478
-      },
-      "clip_neighbourhood_purity": {
-        "n": 416,
-        "mean": 0.0262,
-        "std": 0.0134,
-        "min": 0.0,
-        "median": 0.0253,
-        "max": 0.0958
-      },
-      "clip_margin": {
-        "n": 416,
-        "mean": 0.2482,
-        "std": 0.2567,
-        "min": 0.0001,
-        "median": 0.1659,
-        "max": 0.9826
-      },
-      "failure_layer": {
-        "n": 359,
-        "mean": 8.1643,
-        "std": 3.5621,
-        "min": 0.0,
-        "median": 10.0,
-        "max": 11.0
-      },
-      "mean_neighbour_distance": {
-        "n": 416,
-        "mean": 0.3171,
-        "std": 0.0728,
-        "min": 0.175,
-        "median": 0.3193,
-        "max": 0.5196
-      },
-      "neighbourhood_purity": {
-        "n": 416,
-        "mean": 0.0262,
-        "std": 0.0134,
-        "min": 0.0,
-        "median": 0.0253,
-        "max": 0.0958
-      },
-      "local_density": {
-        "n": 416,
-        "mean": 3.331,
-        "std": 0.8047,
-        "min": 1.9244,
-        "median": 3.1319,
-        "max": 5.7151
+        "n": 442,
+        "mean": 4.3797,
+        "std": 1.103,
+        "min": 2.2786,
+        "median": 4.1563,
+        "max": 7.5119
       }
     },
     "unknown": {
       "clip_confidence": {
-        "n": 411,
-        "mean": 0.491,
-        "std": 0.2356,
-        "min": 0.0891,
-        "median": 0.4333,
-        "max": 0.9863
+        "n": 522,
+        "mean": 0.0167,
+        "std": 0.0047,
+        "min": 0.0079,
+        "median": 0.016,
+        "max": 0.0388
       },
       "clip_entropy": {
-        "n": 411,
-        "mean": 2.8263,
-        "std": 1.3109,
-        "min": 0.1473,
-        "median": 2.7959,
-        "max": 6.1087
+        "n": 522,
+        "mean": 7.5389,
+        "std": 0.0335,
+        "min": 7.3691,
+        "median": 7.5429,
+        "max": 7.6235
       },
       "clip_neighbourhood_purity": {
-        "n": 411,
-        "mean": 0.0734,
-        "std": 0.0507,
-        "min": 0.0061,
-        "median": 0.0597,
-        "max": 0.2698
+        "n": 522,
+        "mean": 0.3387,
+        "std": 0.2708,
+        "min": 0.0072,
+        "median": 0.2745,
+        "max": 1.0
       },
       "clip_margin": {
-        "n": 411,
-        "mean": 0.3348,
-        "std": 0.2899,
-        "min": 0.0003,
-        "median": 0.2279,
-        "max": 0.9813
+        "n": 522,
+        "mean": 0.0031,
+        "std": 0.0034,
+        "min": 0.0,
+        "median": 0.0019,
+        "max": 0.0217
       },
       "failure_layer": {
         "n": 0,
@@ -372,44 +376,49 @@
   },
   "retrieval_route": {
     "status_counts": {
-      "rag_diagnosis": 553,
-      "known_failure": 35,
+      "rag_diagnosis": 434,
+      "tag_history": 43,
       "novel_failure": 1
     },
     "max_similarity": {
-      "n": 589,
-      "mean": 0.7331,
-      "std": 0.0887,
+      "n": 435,
+      "mean": 0.7466,
+      "std": 0.0733,
       "min": 0.0,
-      "median": 0.7429,
-      "max": 0.9145
+      "median": 0.7566,
+      "max": 0.8497
     }
   },
   "failure_diagnosis_severity": {
-    "n_with_severity": 589,
-    "n": 589,
-    "mean": 0.5696,
-    "std": 0.1866,
-    "min": 0.0519,
-    "median": 0.6089,
-    "max": 0.9545,
+    "n_with_severity": 478,
+    "n": 478,
+    "mean": 0.8527,
+    "std": 0.0295,
+    "min": 0.7905,
+    "median": 0.8498,
+    "max": 0.9882,
     "buckets": {
-      "high_ge_0.7": 155,
-      "medium_0.4_0.7": 330,
-      "low_lt_0.4": 104
+      "high_ge_0.7": 478,
+      "medium_0.4_0.7": 0,
+      "low_lt_0.4": 0
     }
   },
   "failure_layer_distribution": {
     "by_layer": {
-      "0": 44,
-      "2": 37,
-      "4": 27,
-      "6": 42,
-      "8": 60,
-      "10": 84,
-      "11": 176
+      "0": 34,
+      "1": 38,
+      "2": 16,
+      "3": 46,
+      "4": 25,
+      "5": 17,
+      "6": 19,
+      "7": 21,
+      "8": 47,
+      "9": 27,
+      "10": 53,
+      "11": 113
     },
-    "n_inconclusive": 119
+    "n_inconclusive": 22
   },
   "signal_missingness": {
     "clip_confidence": {
@@ -437,187 +446,96 @@
       "present_rate": 1.0
     },
     "failure_layer": {
-      "n_present": 470,
-      "n_missing": 530,
+      "n_present": 456,
+      "n_missing": 544,
       "n_total": 1000,
-      "present_rate": 0.47
+      "present_rate": 0.456
     },
     "mean_neighbour_distance": {
-      "n_present": 589,
-      "n_missing": 411,
+      "n_present": 478,
+      "n_missing": 522,
       "n_total": 1000,
-      "present_rate": 0.589
+      "present_rate": 0.478
     },
     "neighbourhood_purity": {
-      "n_present": 589,
-      "n_missing": 411,
+      "n_present": 478,
+      "n_missing": 522,
       "n_total": 1000,
-      "present_rate": 0.589
+      "present_rate": 0.478
     },
     "local_density": {
-      "n_present": 589,
-      "n_missing": 411,
+      "n_present": 478,
+      "n_missing": 522,
       "n_total": 1000,
-      "present_rate": 0.589
+      "present_rate": 0.478
     }
   },
   "failure_rate_by_class": [
     {
-      "class": "class 7734744",
-      "total": 17,
-      "failures": 17,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 2356798",
-      "total": 15,
-      "failures": 15,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
       "class": "lobster",
-      "total": 15,
-      "failures": 15,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 2346627",
-      "total": 13,
-      "failures": 13,
+      "total": 14,
+      "failures": 14,
       "successes": 0,
       "failure_rate": 1.0
     },
     {
       "class": "horseshoe crab",
-      "total": 9,
-      "failures": 9,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 2445715",
-      "total": 9,
-      "failures": 9,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "pineapple",
-      "total": 8,
-      "failures": 8,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 3291819",
-      "total": 8,
-      "failures": 8,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 2325366",
-      "total": 8,
-      "failures": 8,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 2281787",
-      "total": 7,
-      "failures": 7,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 1687978",
-      "total": 7,
-      "failures": 7,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 9229709",
-      "total": 7,
-      "failures": 7,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "missile",
-      "total": 7,
-      "failures": 7,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 4039381",
-      "total": 6,
-      "failures": 6,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "tobacco shop",
-      "total": 6,
-      "failures": 6,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "wig",
-      "total": 6,
-      "failures": 6,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "shoe shop",
-      "total": 6,
-      "failures": 6,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 3124043",
-      "total": 5,
-      "failures": 5,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "lemon",
-      "total": 5,
-      "failures": 5,
+      "total": 12,
+      "failures": 12,
       "successes": 0,
       "failure_rate": 1.0
     },
     {
       "class": "limousine",
+      "total": 11,
+      "failures": 11,
+      "successes": 0,
+      "failure_rate": 1.0
+    },
+    {
+      "class": "sleeping bag",
+      "total": 9,
+      "failures": 9,
+      "successes": 0,
+      "failure_rate": 1.0
+    },
+    {
+      "class": "wooden spoon",
+      "total": 7,
+      "failures": 7,
+      "successes": 0,
+      "failure_rate": 1.0
+    },
+    {
+      "class": "Windsor tie",
+      "total": 7,
+      "failures": 7,
+      "successes": 0,
+      "failure_rate": 1.0
+    },
+    {
+      "class": "bucket",
+      "total": 7,
+      "failures": 7,
+      "successes": 0,
+      "failure_rate": 1.0
+    },
+    {
+      "class": "streetcar",
+      "total": 6,
+      "failures": 6,
+      "successes": 0,
+      "failure_rate": 1.0
+    },
+    {
+      "class": "pineapple",
       "total": 5,
       "failures": 5,
       "successes": 0,
       "failure_rate": 1.0
     },
     {
-      "class": "shovel",
-      "total": 5,
-      "failures": 5,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "tile roof",
-      "total": 5,
-      "failures": 5,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 2676566",
+      "class": "ski",
       "total": 5,
       "failures": 5,
       "successes": 0,
@@ -631,205 +549,93 @@
       "failure_rate": 1.0
     },
     {
-      "class": "class 2777292",
+      "class": "missile",
       "total": 5,
       "failures": 5,
       "successes": 0,
       "failure_rate": 1.0
     },
     {
-      "class": "class 7697537",
+      "class": "wig",
       "total": 5,
       "failures": 5,
       "successes": 0,
       "failure_rate": 1.0
     },
     {
-      "class": "chocolate sauce",
+      "class": "shovel",
       "total": 4,
       "failures": 4,
       "successes": 0,
       "failure_rate": 1.0
     },
     {
-      "class": "streetcar",
+      "class": "ski mask",
       "total": 4,
       "failures": 4,
       "successes": 0,
       "failure_rate": 1.0
     },
     {
-      "class": "class 3388043",
+      "class": "silo",
       "total": 4,
       "failures": 4,
       "successes": 0,
       "failure_rate": 1.0
     },
     {
-      "class": "wooden spoon",
+      "class": "thatched roof",
       "total": 4,
       "failures": 4,
       "successes": 0,
       "failure_rate": 1.0
     },
     {
-      "class": "class 3355925",
+      "class": "tile roof",
       "total": 4,
       "failures": 4,
       "successes": 0,
       "failure_rate": 1.0
     },
     {
-      "class": "class 2454379",
+      "class": "ocean liner",
       "total": 4,
       "failures": 4,
       "successes": 0,
       "failure_rate": 1.0
     },
     {
-      "class": "class 3255030",
-      "total": 4,
-      "failures": 4,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 7714990",
-      "total": 4,
-      "failures": 4,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "whistle",
-      "total": 4,
-      "failures": 4,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "sleeping bag",
-      "total": 4,
-      "failures": 4,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 2782093",
+      "class": "tobacco shop",
       "total": 3,
       "failures": 3,
       "successes": 0,
       "failure_rate": 1.0
     },
     {
-      "class": "class 3443371",
+      "class": "spatula",
       "total": 3,
       "failures": 3,
       "successes": 0,
       "failure_rate": 1.0
     },
     {
-      "class": "class 3223299",
+      "class": "window shade",
       "total": 3,
       "failures": 3,
       "successes": 0,
       "failure_rate": 1.0
     },
     {
-      "class": "class 2361337",
+      "class": "tractor",
       "total": 3,
       "failures": 3,
       "successes": 0,
       "failure_rate": 1.0
     },
     {
-      "class": "bucket",
+      "class": "totem pole",
       "total": 3,
       "failures": 3,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "scorpion",
-      "total": 3,
-      "failures": 3,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 3444034",
-      "total": 3,
-      "failures": 3,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 2730930",
-      "total": 3,
-      "failures": 3,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 3187595",
-      "total": 3,
-      "failures": 3,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "Windsor tie",
-      "total": 3,
-      "failures": 3,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 4019541",
-      "total": 3,
-      "failures": 3,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "submarine",
-      "total": 3,
-      "failures": 3,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "typewriter",
-      "total": 3,
-      "failures": 3,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 3445924",
-      "total": 3,
-      "failures": 3,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 3935335",
-      "total": 2,
-      "failures": 2,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "n12267677",
-      "total": 2,
-      "failures": 2,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 9246464",
-      "total": 2,
-      "failures": 2,
       "successes": 0,
       "failure_rate": 1.0
     },
@@ -841,35 +647,7 @@
       "failure_rate": 1.0
     },
     {
-      "class": "tractor",
-      "total": 2,
-      "failures": 2,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 4086273",
-      "total": 2,
-      "failures": 2,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 3982430",
-      "total": 2,
-      "failures": 2,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "pug",
-      "total": 2,
-      "failures": 2,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "beacon",
+      "class": "oystercatcher",
       "total": 2,
       "failures": 2,
       "successes": 0,
@@ -883,163 +661,30 @@
       "failure_rate": 1.0
     },
     {
-      "class": "silo",
+      "class": "chocolate sauce",
       "total": 2,
       "failures": 2,
       "successes": 0,
       "failure_rate": 1.0
     },
     {
-      "class": "class 7697313",
+      "class": "hay bale",
       "total": 2,
       "failures": 2,
       "successes": 0,
       "failure_rate": 1.0
     },
     {
-      "class": "class 4033901",
+      "class": "typewriter",
       "total": 2,
       "failures": 2,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 3384352",
-      "total": 2,
-      "failures": 2,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 2690373",
-      "total": 2,
-      "failures": 2,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 3196217",
-      "total": 2,
-      "failures": 2,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "reel",
-      "total": 2,
-      "failures": 2,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "pretzel",
-      "total": 1,
-      "failures": 1,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "german shepherd",
-      "total": 1,
-      "failures": 1,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "window shade",
-      "total": 1,
-      "failures": 1,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 2492035",
-      "total": 1,
-      "failures": 1,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "sewing machine",
-      "total": 1,
-      "failures": 1,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "breastplate",
-      "total": 1,
-      "failures": 1,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 3417042",
-      "total": 1,
-      "failures": 1,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "spatula",
-      "total": 1,
-      "failures": 1,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "swing",
-      "total": 1,
-      "failures": 1,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 2787622",
-      "total": 1,
-      "failures": 1,
       "successes": 0,
       "failure_rate": 1.0
     },
     {
       "class": "speedboat",
-      "total": 1,
-      "failures": 1,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "waffle iron",
-      "total": 1,
-      "failures": 1,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "sunglasses",
-      "total": 1,
-      "failures": 1,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 4456115",
-      "total": 1,
-      "failures": 1,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "thatched roof",
-      "total": 1,
-      "failures": 1,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "beaker",
-      "total": 1,
-      "failures": 1,
+      "total": 2,
+      "failures": 2,
       "successes": 0,
       "failure_rate": 1.0
     },
@@ -1051,35 +696,7 @@
       "failure_rate": 1.0
     },
     {
-      "class": "ocean liner",
-      "total": 1,
-      "failures": 1,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 7831146",
-      "total": 1,
-      "failures": 1,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "n12144580",
-      "total": 1,
-      "failures": 1,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "class 3250847",
-      "total": 1,
-      "failures": 1,
-      "successes": 0,
-      "failure_rate": 1.0
-    },
-    {
-      "class": "hand blower",
+      "class": "oboe",
       "total": 1,
       "failures": 1,
       "successes": 0,
@@ -1093,371 +710,427 @@
       "failure_rate": 1.0
     },
     {
-      "class": "class 2317335",
+      "class": "waffle iron",
       "total": 1,
       "failures": 1,
       "successes": 0,
       "failure_rate": 1.0
     },
     {
-      "class": "hay bale",
-      "total": 7,
-      "failures": 6,
-      "successes": 1,
-      "failure_rate": 0.8571
+      "class": "sewing machine",
+      "total": 1,
+      "failures": 1,
+      "successes": 0,
+      "failure_rate": 1.0
     },
     {
-      "class": "centipede",
-      "total": 7,
-      "failures": 6,
-      "successes": 1,
-      "failure_rate": 0.8571
+      "class": "tricycle",
+      "total": 1,
+      "failures": 1,
+      "successes": 0,
+      "failure_rate": 1.0
     },
     {
-      "class": "teddy bear",
-      "total": 6,
-      "failures": 5,
-      "successes": 1,
-      "failure_rate": 0.8333
-    },
-    {
-      "class": "grasshopper",
-      "total": 10,
-      "failures": 8,
-      "successes": 2,
-      "failure_rate": 0.8
-    },
-    {
-      "class": "hermit crab",
+      "class": "swing",
       "total": 5,
       "failures": 4,
       "successes": 1,
       "failure_rate": 0.8
     },
     {
-      "class": "lynx",
+      "class": "whistle",
+      "total": 5,
+      "failures": 4,
+      "successes": 1,
+      "failure_rate": 0.8
+    },
+    {
+      "class": "teddy bear",
       "total": 8,
       "failures": 6,
       "successes": 2,
       "failure_rate": 0.75
     },
     {
-      "class": "tank",
+      "class": "bell pepper",
+      "total": 8,
+      "failures": 6,
+      "successes": 2,
+      "failure_rate": 0.75
+    },
+    {
+      "class": "scorpion",
       "total": 4,
       "failures": 3,
       "successes": 1,
       "failure_rate": 0.75
     },
     {
-      "class": "totem pole",
-      "total": 4,
-      "failures": 3,
-      "successes": 1,
-      "failure_rate": 0.75
-    },
-    {
-      "class": "bow tie",
-      "total": 4,
-      "failures": 3,
-      "successes": 1,
-      "failure_rate": 0.75
-    },
-    {
-      "class": "heron",
-      "total": 12,
+      "class": "snail",
+      "total": 11,
       "failures": 8,
+      "successes": 3,
+      "failure_rate": 0.7273
+    },
+    {
+      "class": "tank",
+      "total": 7,
+      "failures": 5,
+      "successes": 2,
+      "failure_rate": 0.7143
+    },
+    {
+      "class": "shoe shop",
+      "total": 7,
+      "failures": 5,
+      "successes": 2,
+      "failure_rate": 0.7143
+    },
+    {
+      "class": "king snake",
+      "total": 13,
+      "failures": 9,
       "successes": 4,
+      "failure_rate": 0.6923
+    },
+    {
+      "class": "pelican",
+      "total": 15,
+      "failures": 10,
+      "successes": 5,
       "failure_rate": 0.6667
     },
     {
-      "class": "chain",
+      "class": "cabbage butterfly",
       "total": 9,
       "failures": 6,
       "successes": 3,
       "failure_rate": 0.6667
     },
     {
-      "class": "mask",
+      "class": "leafhopper",
+      "total": 6,
+      "failures": 4,
+      "successes": 2,
+      "failure_rate": 0.6667
+    },
+    {
+      "class": "banana",
       "total": 3,
       "failures": 2,
       "successes": 1,
       "failure_rate": 0.6667
     },
     {
-      "class": "kimono",
+      "class": "rocking chair",
       "total": 3,
       "failures": 2,
       "successes": 1,
       "failure_rate": 0.6667
     },
     {
-      "class": "ant",
+      "class": "cello",
+      "total": 3,
+      "failures": 2,
+      "successes": 1,
+      "failure_rate": 0.6667
+    },
+    {
+      "class": "parking meter",
+      "total": 3,
+      "failures": 2,
+      "successes": 1,
+      "failure_rate": 0.6667
+    },
+    {
+      "class": "reel",
+      "total": 3,
+      "failures": 2,
+      "successes": 1,
+      "failure_rate": 0.6667
+    },
+    {
+      "class": "chain",
       "total": 11,
       "failures": 7,
       "successes": 4,
       "failure_rate": 0.6364
     },
     {
-      "class": "flatworm",
-      "total": 19,
-      "failures": 12,
-      "successes": 7,
-      "failure_rate": 0.6316
+      "class": "persian cat",
+      "total": 8,
+      "failures": 5,
+      "successes": 3,
+      "failure_rate": 0.625
     },
     {
-      "class": "puffer fish",
-      "total": 10,
-      "failures": 6,
-      "successes": 4,
-      "failure_rate": 0.6
-    },
-    {
-      "class": "ski",
-      "total": 5,
-      "failures": 3,
-      "successes": 2,
-      "failure_rate": 0.6
-    },
-    {
-      "class": "bell pepper",
-      "total": 5,
-      "failures": 3,
-      "successes": 2,
-      "failure_rate": 0.6
-    },
-    {
-      "class": "marimba",
-      "total": 5,
-      "failures": 3,
-      "successes": 2,
-      "failure_rate": 0.6
-    },
-    {
-      "class": "junco",
-      "total": 15,
+      "class": "ant",
+      "total": 13,
       "failures": 8,
+      "successes": 5,
+      "failure_rate": 0.6154
+    },
+    {
+      "class": "chameleon",
+      "total": 15,
+      "failures": 9,
+      "successes": 6,
+      "failure_rate": 0.6
+    },
+    {
+      "class": "crayfish",
+      "total": 17,
+      "failures": 10,
       "successes": 7,
-      "failure_rate": 0.5333
+      "failure_rate": 0.5882
     },
     {
-      "class": "pelican",
-      "total": 21,
-      "failures": 11,
-      "successes": 10,
-      "failure_rate": 0.5238
+      "class": "stick insect",
+      "total": 7,
+      "failures": 4,
+      "successes": 3,
+      "failure_rate": 0.5714
     },
     {
-      "class": "mantis",
+      "class": "dragonfly",
+      "total": 9,
+      "failures": 5,
+      "successes": 4,
+      "failure_rate": 0.5556
+    },
+    {
+      "class": "centipede",
+      "total": 11,
+      "failures": 6,
+      "successes": 5,
+      "failure_rate": 0.5455
+    },
+    {
+      "class": "mask",
+      "total": 13,
+      "failures": 7,
+      "successes": 6,
+      "failure_rate": 0.5385
+    },
+    {
+      "class": "lizard",
+      "total": 16,
+      "failures": 8,
+      "successes": 8,
+      "failure_rate": 0.5
+    },
+    {
+      "class": "mongoose",
       "total": 12,
       "failures": 6,
       "successes": 6,
       "failure_rate": 0.5
     },
     {
-      "class": "bullfrog",
-      "total": 10,
-      "failures": 5,
-      "successes": 5,
-      "failure_rate": 0.5
-    },
-    {
-      "class": "cabbage butterfly",
-      "total": 8,
-      "failures": 4,
-      "successes": 4,
-      "failure_rate": 0.5
-    },
-    {
-      "class": "snail",
+      "class": "bow tie",
       "total": 6,
       "failures": 3,
       "successes": 3,
       "failure_rate": 0.5
     },
     {
-      "class": "crocodile",
+      "class": "bikini",
       "total": 6,
       "failures": 3,
       "successes": 3,
-      "failure_rate": 0.5
-    },
-    {
-      "class": "manhole cover",
-      "total": 4,
-      "failures": 2,
-      "successes": 2,
       "failure_rate": 0.5
     },
     {
       "class": "chihuahua",
+      "total": 6,
+      "failures": 3,
+      "successes": 3,
+      "failure_rate": 0.5
+    },
+    {
+      "class": "puffer fish",
+      "total": 6,
+      "failures": 3,
+      "successes": 3,
+      "failure_rate": 0.5
+    },
+    {
+      "class": "yellow lady slipper",
       "total": 4,
       "failures": 2,
       "successes": 2,
       "failure_rate": 0.5
     },
     {
-      "class": "rottweiler",
+      "class": "barrow",
       "total": 4,
       "failures": 2,
       "successes": 2,
       "failure_rate": 0.5
     },
     {
-      "class": "rapeseed",
+      "class": "castle",
       "total": 2,
       "failures": 1,
       "successes": 1,
       "failure_rate": 0.5
     },
     {
-      "class": "guacamole",
+      "class": "accordion",
       "total": 2,
       "failures": 1,
       "successes": 1,
       "failure_rate": 0.5
     },
     {
-      "class": "oboe",
+      "class": "hand blower",
       "total": 2,
       "failures": 1,
       "successes": 1,
       "failure_rate": 0.5
     },
     {
-      "class": "bow",
+      "class": "rhinoceros beetle",
       "total": 2,
       "failures": 1,
       "successes": 1,
       "failure_rate": 0.5
     },
     {
-      "class": "lizard",
-      "total": 17,
-      "failures": 8,
-      "successes": 9,
-      "failure_rate": 0.4706
+      "class": "baboon",
+      "total": 2,
+      "failures": 1,
+      "successes": 1,
+      "failure_rate": 0.5
     },
     {
-      "class": "cockroach",
+      "class": "nail",
+      "total": 2,
+      "failures": 1,
+      "successes": 1,
+      "failure_rate": 0.5
+    },
+    {
+      "class": "flatworm",
+      "total": 15,
+      "failures": 7,
+      "successes": 8,
+      "failure_rate": 0.4667
+    },
+    {
+      "class": "lynx",
+      "total": 13,
+      "failures": 6,
+      "successes": 7,
+      "failure_rate": 0.4615
+    },
+    {
+      "class": "heron",
       "total": 11,
       "failures": 5,
       "successes": 6,
       "failure_rate": 0.4545
     },
     {
-      "class": "king snake",
-      "total": 7,
-      "failures": 3,
-      "successes": 4,
-      "failure_rate": 0.4286
+      "class": "ladybug",
+      "total": 18,
+      "failures": 8,
+      "successes": 10,
+      "failure_rate": 0.4444
     },
     {
-      "class": "monarch butterfly",
-      "total": 7,
-      "failures": 3,
-      "successes": 4,
-      "failure_rate": 0.4286
+      "class": "sea anemone",
+      "total": 23,
+      "failures": 10,
+      "successes": 13,
+      "failure_rate": 0.4348
     },
     {
-      "class": "fly",
-      "total": 12,
-      "failures": 5,
-      "successes": 7,
-      "failure_rate": 0.4167
+      "class": "hummingbird",
+      "total": 17,
+      "failures": 7,
+      "successes": 10,
+      "failure_rate": 0.4118
     },
     {
-      "class": "stick insect",
-      "total": 10,
-      "failures": 4,
-      "successes": 6,
+      "class": "box turtle",
+      "total": 17,
+      "failures": 7,
+      "successes": 10,
+      "failure_rate": 0.4118
+    },
+    {
+      "class": "grasshopper",
+      "total": 15,
+      "failures": 6,
+      "successes": 9,
+      "failure_rate": 0.4
+    },
+    {
+      "class": "bow",
+      "total": 5,
+      "failures": 2,
+      "successes": 3,
       "failure_rate": 0.4
     },
     {
       "class": "lion",
-      "total": 10,
-      "failures": 4,
-      "successes": 6,
-      "failure_rate": 0.4
-    },
-    {
-      "class": "bikini",
       "total": 5,
       "failures": 2,
       "successes": 3,
       "failure_rate": 0.4
     },
     {
-      "class": "dragonfly",
-      "total": 5,
-      "failures": 2,
-      "successes": 3,
-      "failure_rate": 0.4
-    },
-    {
-      "class": "lorikeet",
-      "total": 13,
-      "failures": 5,
-      "successes": 8,
-      "failure_rate": 0.3846
-    },
-    {
-      "class": "bald eagle",
-      "total": 11,
-      "failures": 4,
-      "successes": 7,
-      "failure_rate": 0.3636
-    },
-    {
-      "class": "vulture",
-      "total": 18,
-      "failures": 6,
+      "class": "bee",
+      "total": 19,
+      "failures": 7,
       "successes": 12,
-      "failure_rate": 0.3333
+      "failure_rate": 0.3684
     },
     {
-      "class": "ladybug",
-      "total": 15,
-      "failures": 5,
-      "successes": 10,
-      "failure_rate": 0.3333
-    },
-    {
-      "class": "sea lion",
-      "total": 6,
-      "failures": 2,
-      "successes": 4,
-      "failure_rate": 0.3333
-    },
-    {
-      "class": "barn",
+      "class": "jack-o-lantern",
       "total": 3,
       "failures": 1,
       "successes": 2,
       "failure_rate": 0.3333
     },
     {
-      "class": "bear",
+      "class": "baseball player",
       "total": 3,
       "failures": 1,
       "successes": 2,
       "failure_rate": 0.3333
     },
     {
-      "class": "parking meter",
+      "class": "breastplate",
       "total": 3,
       "failures": 1,
       "successes": 2,
       "failure_rate": 0.3333
     },
     {
-      "class": "jellyfish",
+      "class": "wreck",
+      "total": 3,
+      "failures": 1,
+      "successes": 2,
+      "failure_rate": 0.3333
+    },
+    {
+      "class": "bullfrog",
       "total": 16,
       "failures": 5,
       "successes": 11,
       "failure_rate": 0.3125
     },
     {
-      "class": "goldfinch",
+      "class": "fly",
+      "total": 13,
+      "failures": 4,
+      "successes": 9,
+      "failure_rate": 0.3077
+    },
+    {
+      "class": "candle",
       "total": 10,
       "failures": 3,
       "successes": 7,
@@ -1465,272 +1138,300 @@
     },
     {
       "class": "newt",
-      "total": 7,
-      "failures": 2,
-      "successes": 5,
-      "failure_rate": 0.2857
+      "total": 10,
+      "failures": 3,
+      "successes": 7,
+      "failure_rate": 0.3
     },
     {
-      "class": "stingray",
+      "class": "bald eagle",
       "total": 11,
       "failures": 3,
       "successes": 8,
       "failure_rate": 0.2727
     },
     {
-      "class": "bee",
-      "total": 16,
-      "failures": 4,
-      "successes": 12,
-      "failure_rate": 0.25
+      "class": "goose",
+      "total": 11,
+      "failures": 3,
+      "successes": 8,
+      "failure_rate": 0.2727
     },
     {
-      "class": "hummingbird",
-      "total": 16,
+      "class": "crocodile",
+      "total": 15,
       "failures": 4,
-      "successes": 12,
-      "failure_rate": 0.25
+      "successes": 11,
+      "failure_rate": 0.2667
+    },
+    {
+      "class": "cockatoo",
+      "total": 15,
+      "failures": 4,
+      "successes": 11,
+      "failure_rate": 0.2667
     },
     {
       "class": "robin",
-      "total": 12,
-      "failures": 3,
-      "successes": 9,
+      "total": 20,
+      "failures": 5,
+      "successes": 15,
       "failure_rate": 0.25
     },
     {
-      "class": "chameleon",
-      "total": 12,
-      "failures": 3,
-      "successes": 9,
+      "class": "mantis",
+      "total": 16,
+      "failures": 4,
+      "successes": 12,
       "failure_rate": 0.25
     },
     {
-      "class": "rhinoceros beetle",
-      "total": 4,
-      "failures": 1,
-      "successes": 3,
-      "failure_rate": 0.25
-    },
-    {
-      "class": "volcano",
-      "total": 4,
-      "failures": 1,
-      "successes": 3,
-      "failure_rate": 0.25
-    },
-    {
-      "class": "maraca",
-      "total": 4,
-      "failures": 1,
-      "successes": 3,
-      "failure_rate": 0.25
-    },
-    {
-      "class": "persian cat",
-      "total": 9,
+      "class": "toucan",
+      "total": 8,
       "failures": 2,
-      "successes": 7,
-      "failure_rate": 0.2222
+      "successes": 6,
+      "failure_rate": 0.25
     },
     {
-      "class": "candle",
-      "total": 10,
-      "failures": 2,
-      "successes": 8,
+      "class": "barn",
+      "total": 4,
+      "failures": 1,
+      "successes": 3,
+      "failure_rate": 0.25
+    },
+    {
+      "class": "goldfinch",
+      "total": 29,
+      "failures": 7,
+      "successes": 22,
+      "failure_rate": 0.2414
+    },
+    {
+      "class": "jellyfish",
+      "total": 21,
+      "failures": 5,
+      "successes": 16,
+      "failure_rate": 0.2381
+    },
+    {
+      "class": "junco",
+      "total": 15,
+      "failures": 3,
+      "successes": 12,
       "failure_rate": 0.2
     },
     {
-      "class": "mongoose",
+      "class": "cockroach",
+      "total": 15,
+      "failures": 3,
+      "successes": 12,
+      "failure_rate": 0.2
+    },
+    {
+      "class": "guacamole",
       "total": 5,
       "failures": 1,
       "successes": 4,
       "failure_rate": 0.2
     },
     {
-      "class": "sea anemone",
-      "total": 16,
-      "failures": 3,
-      "successes": 13,
-      "failure_rate": 0.1875
+      "class": "jay",
+      "total": 12,
+      "failures": 2,
+      "successes": 10,
+      "failure_rate": 0.1667
     },
     {
-      "class": "leafhopper",
+      "class": "monarch butterfly",
+      "total": 12,
+      "failures": 2,
+      "successes": 10,
+      "failure_rate": 0.1667
+    },
+    {
+      "class": "manhole cover",
       "total": 6,
       "failures": 1,
       "successes": 5,
       "failure_rate": 0.1667
     },
     {
-      "class": "jay",
+      "class": "lorikeet",
+      "total": 20,
+      "failures": 3,
+      "successes": 17,
+      "failure_rate": 0.15
+    },
+    {
+      "class": "red fox",
       "total": 7,
       "failures": 1,
       "successes": 6,
       "failure_rate": 0.1429
     },
     {
-      "class": "goose",
+      "class": "stingray",
+      "total": 15,
+      "failures": 2,
+      "successes": 13,
+      "failure_rate": 0.1333
+    },
+    {
+      "class": "vulture",
       "total": 9,
       "failures": 1,
       "successes": 8,
       "failure_rate": 0.1111
     },
     {
-      "class": "box turtle",
-      "total": 10,
-      "failures": 1,
-      "successes": 9,
-      "failure_rate": 0.1
-    },
-    {
-      "class": "toucan",
-      "total": 11,
-      "failures": 1,
-      "successes": 10,
-      "failure_rate": 0.0909
-    },
-    {
-      "class": "red fox",
-      "total": 8,
-      "failures": 0,
-      "successes": 8,
-      "failure_rate": 0.0
-    },
-    {
-      "class": "crayfish",
-      "total": 8,
-      "failures": 0,
-      "successes": 8,
-      "failure_rate": 0.0
-    },
-    {
-      "class": "barrow",
-      "total": 7,
-      "failures": 0,
-      "successes": 7,
-      "failure_rate": 0.0
-    },
-    {
       "class": "flamingo",
-      "total": 7,
-      "failures": 0,
-      "successes": 7,
-      "failure_rate": 0.0
+      "total": 16,
+      "failures": 1,
+      "successes": 15,
+      "failure_rate": 0.0625
     },
     {
-      "class": "cockatoo",
+      "class": "jeep",
       "total": 6,
       "failures": 0,
       "successes": 6,
       "failure_rate": 0.0
     },
     {
-      "class": "obelisk",
+      "class": "kimono",
       "total": 5,
       "failures": 0,
       "successes": 5,
       "failure_rate": 0.0
     },
     {
-      "class": "jack-o-lantern",
+      "class": "basketball",
       "total": 5,
       "failures": 0,
       "successes": 5,
       "failure_rate": 0.0
     },
     {
-      "class": "jeep",
+      "class": "sea lion",
+      "total": 5,
+      "failures": 0,
+      "successes": 5,
+      "failure_rate": 0.0
+    },
+    {
+      "class": "volcano",
       "total": 4,
       "failures": 0,
       "successes": 4,
       "failure_rate": 0.0
     },
     {
-      "class": "golden retriever",
+      "class": "beacon",
+      "total": 4,
+      "failures": 0,
+      "successes": 4,
+      "failure_rate": 0.0
+    },
+    {
+      "class": "bear",
       "total": 3,
       "failures": 0,
       "successes": 3,
       "failure_rate": 0.0
     },
     {
-      "class": "basketball",
+      "class": "organ",
       "total": 3,
       "failures": 0,
       "successes": 3,
+      "failure_rate": 0.0
+    },
+    {
+      "class": "maraca",
+      "total": 2,
+      "failures": 0,
+      "successes": 2,
+      "failure_rate": 0.0
+    },
+    {
+      "class": "pretzel",
+      "total": 2,
+      "failures": 0,
+      "successes": 2,
+      "failure_rate": 0.0
+    },
+    {
+      "class": "obelisk",
+      "total": 2,
+      "failures": 0,
+      "successes": 2,
       "failure_rate": 0.0
     },
     {
       "class": "koala",
-      "total": 3,
-      "failures": 0,
-      "successes": 3,
-      "failure_rate": 0.0
-    },
-    {
-      "class": "wreck",
       "total": 2,
       "failures": 0,
       "successes": 2,
       "failure_rate": 0.0
     },
     {
-      "class": "canoe",
+      "class": "hermit crab",
       "total": 2,
       "failures": 0,
       "successes": 2,
-      "failure_rate": 0.0
-    },
-    {
-      "class": "mosque",
-      "total": 2,
-      "failures": 0,
-      "successes": 2,
-      "failure_rate": 0.0
-    },
-    {
-      "class": "bison",
-      "total": 2,
-      "failures": 0,
-      "successes": 2,
-      "failure_rate": 0.0
-    },
-    {
-      "class": "castle",
-      "total": 2,
-      "failures": 0,
-      "successes": 2,
-      "failure_rate": 0.0
-    },
-    {
-      "class": "baseball player",
-      "total": 2,
-      "failures": 0,
-      "successes": 2,
-      "failure_rate": 0.0
-    },
-    {
-      "class": "accordion",
-      "total": 1,
-      "failures": 0,
-      "successes": 1,
-      "failure_rate": 0.0
-    },
-    {
-      "class": "rocking chair",
-      "total": 1,
-      "failures": 0,
-      "successes": 1,
-      "failure_rate": 0.0
-    },
-    {
-      "class": "ski mask",
-      "total": 1,
-      "failures": 0,
-      "successes": 1,
       "failure_rate": 0.0
     },
     {
       "class": "ambulance",
+      "total": 1,
+      "failures": 0,
+      "successes": 1,
+      "failure_rate": 0.0
+    },
+    {
+      "class": "german shepherd",
+      "total": 1,
+      "failures": 0,
+      "successes": 1,
+      "failure_rate": 0.0
+    },
+    {
+      "class": "marimba",
+      "total": 1,
+      "failures": 0,
+      "successes": 1,
+      "failure_rate": 0.0
+    },
+    {
+      "class": "parachute",
+      "total": 1,
+      "failures": 0,
+      "successes": 1,
+      "failure_rate": 0.0
+    },
+    {
+      "class": "pug",
+      "total": 1,
+      "failures": 0,
+      "successes": 1,
+      "failure_rate": 0.0
+    },
+    {
+      "class": "golden retriever",
+      "total": 1,
+      "failures": 0,
+      "successes": 1,
+      "failure_rate": 0.0
+    },
+    {
+      "class": "rottweiler",
+      "total": 1,
+      "failures": 0,
+      "successes": 1,
+      "failure_rate": 0.0
+    },
+    {
+      "class": "bison",
       "total": 1,
       "failures": 0,
       "successes": 1,

@@ -1,41 +1,41 @@
 {
   "n": 1000,
   "baseline": {
-    "workload_reduction": 0.572,
+    "workload_reduction": 0.475,
     "decision_counts": {
       "discard": 1,
-      "auto_accept": 572,
-      "send_to_review": 427
+      "send_to_review": 524,
+      "auto_accept": 475
     }
   },
   "agent": {
-    "workload_reduction": 0.172,
+    "workload_reduction": 0.442,
     "decision_counts": {
-      "send_to_review": 828,
-      "auto_accept": 172
+      "send_to_review": 558,
+      "auto_accept": 442
     },
     "raw_decision_counts": {
       "novel_failure_review": 1,
-      "auto_failure_tag": 172,
-      "send_to_review": 416,
-      "unknown": 411
+      "send_to_review": 35,
+      "auto_failure_tag": 442,
+      "unknown": 522
     }
   },
-  "delta_workload": -0.4,
-  "agreement_rate": 0.599,
+  "delta_workload": -0.033,
+  "agreement_rate": 0.966,
   "kappa": {
-    "kappa": 0.2683,
-    "agreement_rate": 0.599,
+    "kappa": 0.9317,
+    "agreement_rate": 0.966,
     "n": 1000,
     "confusion_matrix": {
       "auto_accept": {
-        "auto_accept": 172,
-        "send_to_review": 400,
+        "auto_accept": 442,
+        "send_to_review": 33,
         "discard": 0
       },
       "send_to_review": {
         "auto_accept": 0,
-        "send_to_review": 427,
+        "send_to_review": 524,
         "discard": 0
       },
       "discard": {
@@ -44,19 +44,19 @@
         "discard": 0
       }
     },
-    "interpretation": "fair",
-    "p_observed": 0.599,
-    "p_expected": 0.4519
+    "interpretation": "almost perfect",
+    "p_observed": 0.966,
+    "p_expected": 0.5023
   },
   "contingency_table": {
     "auto_accept": {
-      "auto_accept": 172,
-      "send_to_review": 400,
+      "auto_accept": 442,
+      "send_to_review": 33,
       "discard": 0
     },
     "send_to_review": {
       "auto_accept": 0,
-      "send_to_review": 427,
+      "send_to_review": 524,
       "discard": 0
     },
     "discard": {

@@ -313,12 +313,16 @@ def extract_clip_signals(
     data_dict: dict,
     text_embeddings: Optional[np.ndarray] = None,
     ground_truth_label: Optional[str] = None,
+    gt_caption: Optional[str] = None,
 ) -> dict:
     """Extract CLIP signals for one image.
 
     Args:
         ground_truth_label: If provided (ImageNet-A), failure is defined as
             GT label not in top-5. If None, falls back to confidence threshold.
+        gt_caption: GT label prompt e.g. "a photo of a goldfinch". When provided,
+            FAISS neighbourhood queries use a multimodal (image + text) embedding
+            matching the space the index was built in.
     """
     defaults = {
         "clip_confidence": 0.0,
@@ -337,13 +341,14 @@ def extract_clip_signals(
 
     try:
         image = Image.open(image_path).convert("RGB")
+        # Pure image embedding — used for CLIP classification (image vs text prompts)
         img_emb = clip_model.encode(image, convert_to_numpy=True)
         img_emb = np.array(img_emb, dtype=np.float32).reshape(1, -1)
         faiss.normalize_L2(img_emb)
         img_emb_flat = img_emb.flatten()
 
         sims = img_emb_flat @ text_embeddings.T
-        exp_sims = np.exp((sims - np.max(sims)) / 0.01)
+        exp_sims = np.exp((sims - np.max(sims)) / 0.07)  # CLIP standard temperature
         probs = exp_sims / exp_sims.sum()
 
         sorted_probs = np.sort(probs)[::-1]
@@ -360,18 +365,25 @@ def extract_clip_signals(
         else:
             is_gt_failure = _is_failure_heuristic(clip_confidence, clip_entropy)
 
-        # Neighbourhood purity via FAISS
+        # Multimodal embedding for FAISS queries — matches the index build space
+        if gt_caption:
+            text_emb = clip_model.encode(gt_caption, convert_to_numpy=True).astype(np.float32)
+            faiss_query_emb = (0.7 * img_emb_flat + 0.3 * text_emb.flatten()).astype(np.float32).reshape(1, -1)
+            faiss.normalize_L2(faiss_query_emb)
+        else:
+            faiss_query_emb = img_emb
+
+        # Neighbourhood purity via FAISS — use ImageNet-A ground truth labels
         all_items = list(data_dict.values())
-        distances, indices = faiss_index.search(img_emb, NEIGHBOURHOOD_PURITY_K)
+        distances, indices = faiss_index.search(faiss_query_emb, NEIGHBOURHOOD_PURITY_K)
         labels: list[str] = []
         for idx in indices[0]:
             if idx < 0 or idx >= len(all_items):
                 continue
             entry = all_items[int(idx)] or {}
-            for det in entry.get("detections", []):
-                lbl = det.get("label", "")
-                if lbl:
-                    labels.append(lbl)
+            lbl = entry.get("ground_truth_label", "")
+            if lbl:
+                labels.append(lbl)
 
         if labels:
             counts = Counter(labels)
@@ -430,19 +442,22 @@ def run_signal_extraction(
     data_dict: dict,
     text_embeddings: Optional[np.ndarray] = None,
     ground_truth_label: Optional[str] = None,
+    gt_caption: Optional[str] = None,
 ) -> SignalExtractionResult:
     """Extract all CLIP signals for one image. Main pipeline entry point.
 
     Args:
         ground_truth_label: ImageNet-A GT label. If provided, failure is
             defined as GT not in top-5. Pass None for unlabelled images.
+        gt_caption: GT label prompt e.g. "a photo of a goldfinch". Used to
+            build multimodal FAISS query embeddings matching the index space.
     """
     if text_embeddings is None:
         text_embeddings = _encode_text_prompts(clip_model)
 
     clip_out = extract_clip_signals(
         image_path, clip_model, faiss_index, data_dict,
-        text_embeddings, ground_truth_label,
+        text_embeddings, ground_truth_label, gt_caption,
     )
 
     signals = ModelSignals(

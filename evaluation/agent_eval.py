@@ -77,10 +77,14 @@ FAILURE_TAXONOMY: list[str] = [
 ]
 
 # Which tags are assigned by rule vs LLM-only
+# All 7 tags are now rule-based from interpretability signals.
+# SCALE_MISMATCH, LOW_TEXTURE_REGION, LIGHTING_EXTREME use failure_layer
+# as the primary discriminator — calibrated to actual signal percentiles.
 RULE_BASED_TAGS: set[str] = {
-    "OOD_FAILURE", "BOUNDARY_FAILURE", "ZERO_SHOT_CONFUSION", "FINE_GRAINED_CONFUSION"
+    "OOD_FAILURE", "BOUNDARY_FAILURE", "ZERO_SHOT_CONFUSION", "FINE_GRAINED_CONFUSION",
+    "SCALE_MISMATCH", "LOW_TEXTURE_REGION", "LIGHTING_EXTREME",
 }
-LLM_ONLY_TAGS: set[str] = {"SCALE_MISMATCH", "LOW_TEXTURE_REGION", "LIGHTING_EXTREME"}
+LLM_ONLY_TAGS: set[str] = set()  # LLM now generates explanation only, not tags
 
 # CLIP + interpretability signals present in new pipeline
 CLIP_SIGNALS: list[str] = [
@@ -920,7 +924,13 @@ def layer_f_ood_baseline(records: list[dict]) -> dict[str, Any]:
 def _rule_based_tags_from_record(rec: dict) -> frozenset[str]:
     """Recompute what _tags_from_interpretability() would assign from stored signals.
 
-    Mirrors pipeline_audit.py logic so we can compare against LLM-assigned tags.
+    Mirrors pipeline_audit.py v5.0 logic — all 7 tags are rule-based.
+    Thresholds calibrated to actual ImageNet-A signal percentiles:
+      - FINE_GRAINED_CONFUSION: purity < median (0.068)
+      - ZERO_SHOT_CONFUSION:    confidence < median (0.0129)
+      - LIGHTING_EXTREME:       layer 0-1 + margin < p75 (0.0027)
+      - LOW_TEXTURE_REGION:     layer 2-3
+      - SCALE_MISMATCH:         layer 4-7 + mean_dist > p25 (0.195)
     """
     geo = _geometry_type(rec)
     tags: list[str] = []
@@ -928,14 +938,34 @@ def _rule_based_tags_from_record(rec: dict) -> frozenset[str]:
         tags.append("OOD_FAILURE")
     elif geo == "BOUNDARY":
         tags.append("BOUNDARY_FAILURE")
-    zero_shot_fail = _get(rec, "model_signals", "zero_shot_fail")
-    if zero_shot_fail:
-        tags.append("ZERO_SHOT_CONFUSION")
-    clip_np = _clip_signal(rec, "clip_neighbourhood_purity")
-    if clip_np is not None and clip_np < 0.4 and "BOUNDARY_FAILURE" not in tags:
+
+    # FINE_GRAINED_CONFUSION — purity below median
+    purity = _get(rec, "interpretability", "neighbourhood_purity")
+    if geo == "BOUNDARY" and purity is not None and purity < 0.068:
         tags.append("FINE_GRAINED_CONFUSION")
+
+    # ZERO_SHOT_CONFUSION — confidence below median
+    conf = _clip_signal(rec, "clip_confidence")
+    if conf is not None and conf < 0.0129:
+        tags.append("ZERO_SHOT_CONFUSION")
+
+    # Layer-dependent visual tags
+    layer = _get(rec, "interpretability", "failure_layer")
+    margin = _clip_signal(rec, "clip_margin")
+    mean_dist = _get(rec, "interpretability", "mean_neighbour_distance")
+
+    if layer is not None:
+        if layer <= 1:
+            if margin is not None and margin < 0.0027:
+                tags.append("LIGHTING_EXTREME")
+        elif layer <= 3:
+            tags.append("LOW_TEXTURE_REGION")
+        elif layer <= 7:
+            if mean_dist is not None and mean_dist > 0.195:
+                tags.append("SCALE_MISMATCH")
+
     if not tags:
-        tags = ["ZERO_SHOT_CONFUSION"]
+        tags = ["OOD_FAILURE"]
     return frozenset(tags)
 
 
@@ -1375,12 +1405,15 @@ _TAG_HYPOTHESES: dict[str, tuple[str, str]] = {
     # OOD_FAILURE: geometry places it in sparse far-from-cluster region
     "mean_neighbour_distance": ("OOD_FAILURE",          "higher_in_tagged"),
     "neighbourhood_purity":    ("BOUNDARY_FAILURE",     "lower_in_tagged"),
-    # ZERO_SHOT_CONFUSION: very low CLIP confidence and high entropy
+    # ZERO_SHOT_CONFUSION: confidence below median (0.0129) — bottom 50%
     "clip_confidence":         ("ZERO_SHOT_CONFUSION",  "lower_in_tagged"),
     "clip_entropy":            ("ZERO_SHOT_CONFUSION",  "higher_in_tagged"),
-    # FINE_GRAINED_CONFUSION: low purity in neighbourhood (different from BOUNDARY
-    # which requires multiple class labels; FGC fires on purity < 0.4 alone)
+    # FINE_GRAINED_CONFUSION: purity below median (0.068) — bottom 50% of BOUNDARY
     "clip_neighbourhood_purity": ("FINE_GRAINED_CONFUSION", "lower_in_tagged"),
+    # LOW_TEXTURE_REGION: layer 2-3 — earlier layer than LIGHTING or SCALE
+    "failure_layer":           ("LOW_TEXTURE_REGION",   "lower_in_tagged"),
+    # SCALE_MISMATCH: layer 4-7 + high mean_dist
+    "mean_neighbour_distance": ("SCALE_MISMATCH",       "higher_in_tagged"),
 }
 
 # Also test geometry types as an independent section
@@ -1543,7 +1576,7 @@ def layer_j_geometry_traceability(records: list[dict]) -> dict[str, Any]:
             f"Geo-level: {len(geo_confirmed)} confirmed, {len(geo_dir_only)} direction-only, "
             f"{len(geo_reversed)} reversed, {len(geo_absent)} absent "
             f"({n_hyp_geo} hypotheses). "
-            f"LLM-only tags ({sorted(LLM_ONLY_TAGS)}) have no testable signal hypothesis."
+            f"All tags are rule-based — signal hypotheses testable for all 7 tags."
         ),
     }
 

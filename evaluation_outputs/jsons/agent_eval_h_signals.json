@@ -16,26 +16,26 @@
     "clip_confidence": {
       "failure_stats": {
         "n": 1,
-        "mean": 0.4974,
+        "mean": 0.0127,
         "std": 0.0,
-        "min": 0.4974,
-        "median": 0.4974,
-        "max": 0.4974
+        "min": 0.0127,
+        "median": 0.0127,
+        "max": 0.0127
       },
       "nonfailure_stats": {
         "n": 999,
-        "mean": 0.4242,
-        "std": 0.2406,
-        "min": 0.0601,
-        "median": 0.3731,
-        "max": 0.9936
+        "mean": 0.0154,
+        "std": 0.0046,
+        "min": 0.0079,
+        "median": 0.0145,
+        "max": 0.0388
       },
-      "u_statistic": 688.0,
-      "p_value_raw": 0.624,
+      "u_statistic": 334.0,
+      "p_value_raw": 0.567609,
       "p_value_corrected": 1.0,
-      "rank_biserial_r": 0.3774,
+      "rank_biserial_r": -0.3313,
       "effect_size_label": "medium",
-      "direction": "higher_in_failure",
+      "direction": "lower_in_failure",
       "significant_corrected": false,
       "computable": true,
       "note": "",
@@ -44,26 +44,26 @@
     "clip_entropy": {
       "failure_stats": {
         "n": 1,
-        "mean": 1.5677,
+        "mean": 7.5798,
         "std": 0.0,
-        "min": 1.5677,
-        "median": 1.5677,
-        "max": 1.5677
+        "min": 7.5798,
+        "median": 7.5798,
+        "max": 7.5798
       },
       "nonfailure_stats": {
         "n": 999,
-        "mean": 3.3626,
-        "std": 1.43,
-        "min": 0.0856,
-        "median": 3.5348,
-        "max": 6.4478
+        "mean": 7.5468,
+        "std": 0.0348,
+        "min": 7.3691,
+        "median": 7.5522,
+        "max": 7.6235
       },
-      "u_statistic": 137.0,
-      "p_value_raw": 0.276,
+      "u_statistic": 843.0,
+      "p_value_raw": 0.23476,
       "p_value_corrected": 1.0,
-      "rank_biserial_r": -0.7257,
+      "rank_biserial_r": 0.6877,
       "effect_size_label": "large",
-      "direction": "lower_in_failure",
+      "direction": "higher_in_failure",
       "significant_corrected": false,
       "computable": true,
       "note": "",
@@ -72,54 +72,54 @@
     "clip_neighbourhood_purity": {
       "failure_stats": {
         "n": 1,
-        "mean": 0.0386,
+        "mean": 0.0314,
         "std": 0.0,
-        "min": 0.0386,
-        "median": 0.0386,
-        "max": 0.0386
+        "min": 0.0314,
+        "median": 0.0314,
+        "max": 0.0314
       },
       "nonfailure_stats": {
         "n": 999,
-        "mean": 0.0562,
-        "std": 0.0449,
-        "min": 0.0,
-        "median": 0.0423,
-        "max": 0.2698
+        "mean": 0.2929,
+        "std": 0.2518,
+        "min": 0.0072,
+        "median": 0.2291,
+        "max": 1.0
       },
-      "u_statistic": 433.5,
-      "p_value_raw": 0.820412,
-      "p_value_corrected": 1.0,
-      "rank_biserial_r": -0.1321,
-      "effect_size_label": "small",
+      "u_statistic": 20.0,
+      "p_value_raw": 0.096981,
+      "p_value_corrected": 0.775849,
+      "rank_biserial_r": -0.96,
+      "effect_size_label": "large",
       "direction": "lower_in_failure",
       "significant_corrected": false,
       "computable": true,
       "note": "",
-      "power_limited": false
+      "power_limited": true
     },
     "clip_margin": {
       "failure_stats": {
         "n": 1,
-        "mean": 0.0688,
+        "mean": 0.0031,
         "std": 0.0,
-        "min": 0.0688,
-        "median": 0.0688,
-        "max": 0.0688
+        "min": 0.0031,
+        "median": 0.0031,
+        "max": 0.0031
       },
       "nonfailure_stats": {
         "n": 999,
-        "mean": 0.285,
-        "std": 0.2751,
-        "min": 0.0001,
-        "median": 0.1863,
-        "max": 0.992
+        "mean": 0.0026,
+        "std": 0.003,
+        "min": 0.0,
+        "median": 0.0015,
+        "max": 0.0217
       },
-      "u_statistic": 265.0,
-      "p_value_raw": 0.532,
+      "u_statistic": 713.0,
+      "p_value_raw": 0.574,
       "p_value_corrected": 1.0,
-      "rank_biserial_r": -0.4695,
+      "rank_biserial_r": 0.4274,
       "effect_size_label": "medium",
-      "direction": "lower_in_failure",
+      "direction": "higher_in_failure",
       "significant_corrected": false,
       "computable": true,
       "note": "",
@@ -127,55 +127,55 @@
     },
     "failure_layer": {
       "failure_stats": {
-        "n": 0,
-        "mean": null,
-        "std": null,
-        "min": null,
-        "median": null,
-        "max": null
-      },
-      "nonfailure_stats": {
-        "n": 470,
-        "mean": 7.8511,
-        "std": 3.7636,
-        "min": 0.0,
-        "median": 10.0,
+        "n": 1,
+        "mean": 11.0,
+        "std": 0.0,
+        "min": 11.0,
+        "median": 11.0,
         "max": 11.0
       },
-      "u_statistic": null,
-      "p_value_raw": null,
-      "p_value_corrected": null,
-      "rank_biserial_r": null,
-      "effect_size_label": "unknown",
-      "direction": "unknown",
+      "nonfailure_stats": {
+        "n": 455,
+        "mean": 6.6703,
+        "std": 3.8819,
+        "min": 0.0,
+        "median": 8.0,
+        "max": 11.0
+      },
+      "u_statistic": 399.0,
+      "p_value_raw": 0.189322,
+      "p_value_corrected": 1.0,
+      "rank_biserial_r": 0.7538,
+      "effect_size_label": "large",
+      "direction": "higher_in_failure",
       "significant_corrected": false,
-      "computable": false,
-      "note": "one or both groups empty",
-      "power_limited": false
+      "computable": true,
+      "note": "",
+      "power_limited": true
     },
     "mean_neighbour_distance": {
       "failure_stats": {
         "n": 1,
-        "mean": 0.2543,
+        "mean": 0.3274,
         "std": 0.0,
-        "min": 0.2543,
-        "median": 0.2543,
-        "max": 0.2543
+        "min": 0.3274,
+        "median": 0.3274,
+        "max": 0.3274
       },
       "nonfailure_stats": {
-        "n": 588,
-        "mean": 0.3011,
-        "std": 0.0734,
-        "min": 0.1653,
-        "median": 0.298,
-        "max": 0.5196
+        "n": 477,
+        "mean": 0.2463,
+        "std": 0.0603,
+        "min": 0.1331,
+        "median": 0.2483,
+        "max": 0.4389
       },
-      "u_statistic": 190.0,
-      "p_value_raw": 0.542711,
+      "u_statistic": 428.0,
+      "p_value_raw": 0.17078,
       "p_value_corrected": 1.0,
-      "rank_biserial_r": -0.3537,
-      "effect_size_label": "medium",
-      "direction": "lower_in_failure",
+      "rank_biserial_r": 0.7945,
+      "effect_size_label": "large",
+      "direction": "higher_in_failure",
       "significant_corrected": false,
       "computable": true,
       "note": "",
@@ -184,54 +184,54 @@
     "neighbourhood_purity": {
       "failure_stats": {
         "n": 1,
-        "mean": 0.0386,
+        "mean": 0.0253,
         "std": 0.0,
-        "min": 0.0386,
-        "median": 0.0386,
-        "max": 0.0386
+        "min": 0.0253,
+        "median": 0.0253,
+        "max": 0.0253
       },
       "nonfailure_stats": {
-        "n": 588,
-        "mean": 0.0441,
-        "std": 0.0358,
-        "min": 0.0,
-        "median": 0.0314,
-        "max": 0.2173
+        "n": 477,
+        "mean": 0.0794,
+        "std": 0.0609,
+        "min": 0.0061,
+        "median": 0.0679,
+        "max": 0.4437
       },
-      "u_statistic": 319.5,
-      "p_value_raw": 0.882969,
+      "u_statistic": 57.0,
+      "p_value_raw": 0.189541,
       "p_value_corrected": 1.0,
-      "rank_biserial_r": 0.0867,
-      "effect_size_label": "negligible",
-      "direction": "higher_in_failure",
+      "rank_biserial_r": -0.761,
+      "effect_size_label": "large",
+      "direction": "lower_in_failure",
       "significant_corrected": false,
       "computable": true,
       "note": "",
-      "power_limited": false
+      "power_limited": true
     },
     "local_density": {
       "failure_stats": {
         "n": 1,
-        "mean": 3.9316,
+        "mean": 3.0543,
         "std": 0.0,
-        "min": 3.9316,
-        "median": 3.9316,
-        "max": 3.9316
+        "min": 3.0543,
+        "median": 3.0543,
+        "max": 3.0543
       },
       "nonfailure_stats": {
-        "n": 588,
-        "mean": 3.5239,
-        "std": 0.8597,
-        "min": 1.9244,
-        "median": 3.3557,
-        "max": 6.0492
+        "n": 477,
+        "mean": 4.3205,
+        "std": 1.1017,
+        "min": 2.2786,
+        "median": 4.0266,
+        "max": 7.5119
       },
-      "u_statistic": 398.0,
-      "p_value_raw": 0.542711,
+      "u_statistic": 49.0,
+      "p_value_raw": 0.170781,
       "p_value_corrected": 1.0,
-      "rank_biserial_r": 0.3537,
-      "effect_size_label": "medium",
-      "direction": "higher_in_failure",
+      "rank_biserial_r": -0.7945,
+      "effect_size_label": "large",
+      "direction": "lower_in_failure",
       "significant_corrected": false,
       "computable": true,
       "note": "",
@@ -242,68 +242,77 @@
   "n_significant": 0,
   "ranked_by_effect": [
     {
-      "signal": "clip_entropy",
-      "rank_biserial_r": -0.7257,
-      "abs_r": 0.7257,
+      "signal": "clip_neighbourhood_purity",
+      "rank_biserial_r": -0.96,
+      "abs_r": 0.96,
+      "effect_size_label": "large",
+      "direction": "lower_in_failure",
+      "p_value_corrected": 0.775849,
+      "significant_corrected": false
+    },
+    {
+      "signal": "mean_neighbour_distance",
+      "rank_biserial_r": 0.7945,
+      "abs_r": 0.7945,
+      "effect_size_label": "large",
+      "direction": "higher_in_failure",
+      "p_value_corrected": 1.0,
+      "significant_corrected": false
+    },
+    {
+      "signal": "local_density",
+      "rank_biserial_r": -0.7945,
+      "abs_r": 0.7945,
       "effect_size_label": "large",
       "direction": "lower_in_failure",
       "p_value_corrected": 1.0,
       "significant_corrected": false
     },
     {
-      "signal": "clip_margin",
-      "rank_biserial_r": -0.4695,
-      "abs_r": 0.4695,
-      "effect_size_label": "medium",
+      "signal": "neighbourhood_purity",
+      "rank_biserial_r": -0.761,
+      "abs_r": 0.761,
+      "effect_size_label": "large",
       "direction": "lower_in_failure",
+      "p_value_corrected": 1.0,
+      "significant_corrected": false
+    },
+    {
+      "signal": "failure_layer",
+      "rank_biserial_r": 0.7538,
+      "abs_r": 0.7538,
+      "effect_size_label": "large",
+      "direction": "higher_in_failure",
+      "p_value_corrected": 1.0,
+      "significant_corrected": false
+    },
+    {
+      "signal": "clip_entropy",
+      "rank_biserial_r": 0.6877,
+      "abs_r": 0.6877,
+      "effect_size_label": "large",
+      "direction": "higher_in_failure",
+      "p_value_corrected": 1.0,
+      "significant_corrected": false
+    },
+    {
+      "signal": "clip_margin",
+      "rank_biserial_r": 0.4274,
+      "abs_r": 0.4274,
+      "effect_size_label": "medium",
+      "direction": "higher_in_failure",
       "p_value_corrected": 1.0,
       "significant_corrected": false
     },
     {
       "signal": "clip_confidence",
-      "rank_biserial_r": 0.3774,
-      "abs_r": 0.3774,
-      "effect_size_label": "medium",
-      "direction": "higher_in_failure",
-      "p_value_corrected": 1.0,
-      "significant_corrected": false
-    },
-    {
-      "signal": "mean_neighbour_distance",
-      "rank_biserial_r": -0.3537,
-      "abs_r": 0.3537,
+      "rank_biserial_r": -0.3313,
+      "abs_r": 0.3313,
       "effect_size_label": "medium",
       "direction": "lower_in_failure",
-      "p_value_corrected": 1.0,
-      "significant_corrected": false
-    },
-    {
-      "signal": "local_density",
-      "rank_biserial_r": 0.3537,
-      "abs_r": 0.3537,
-      "effect_size_label": "medium",
-      "direction": "higher_in_failure",
-      "p_value_corrected": 1.0,
-      "significant_corrected": false
-    },
-    {
-      "signal": "clip_neighbourhood_purity",
-      "rank_biserial_r": -0.1321,
-      "abs_r": 0.1321,
-      "effect_size_label": "small",
-      "direction": "lower_in_failure",
-      "p_value_corrected": 1.0,
-      "significant_corrected": false
-    },
-    {
-      "signal": "neighbourhood_purity",
-      "rank_biserial_r": 0.0867,
-      "abs_r": 0.0867,
-      "effect_size_label": "negligible",
-      "direction": "higher_in_failure",
       "p_value_corrected": 1.0,
       "significant_corrected": false
     }
   ],
-  "note": "0 of 8 signals pass Bonferroni-corrected significance (alpha=0.05, per-test p<0.00625). 5 show |r|>=0.20 but below significance \u2014 likely real effects masked by small group sizes."
+  "note": "0 of 8 signals pass Bonferroni-corrected significance (alpha=0.05, per-test p<0.00625). 8 show |r|>=0.20 but below significance \u2014 likely real effects masked by small group sizes."
 }
