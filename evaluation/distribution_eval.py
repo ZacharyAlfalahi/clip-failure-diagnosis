@@ -237,7 +237,8 @@ def _plot_signal_distributions(records: list[dict], output_dir: str) -> str:
     fig, axes = plt.subplots(1, 2, figsize=(12, 4))
 
     ax = axes[0]
-    bins = np.linspace(0, 1, 25)
+    all_conf = fail_conf + succ_conf
+    bins = np.linspace(min(all_conf), max(all_conf), 25) if all_conf else np.linspace(0, 1, 25)
     ax.hist(succ_conf, bins=bins, alpha=0.6, color="seagreen", label=f"Success (n={len(succ_conf)})", density=True)
     ax.hist(fail_conf, bins=bins, alpha=0.6, color="tomato", label=f"Failure (n={len(fail_conf)})", density=True)
     ax.set_xlabel("CLIP Confidence", fontsize=11)
@@ -247,12 +248,13 @@ def _plot_signal_distributions(records: list[dict], output_dir: str) -> str:
     ax.grid(axis="y", alpha=0.3)
     if fail_conf:
         ax.axvline(np.mean(fail_conf), color="tomato", linestyle="--", linewidth=1.5,
-                   label=f"Failure mean={np.mean(fail_conf):.2f}")
+                   label=f"Failure mean={np.mean(fail_conf):.4f}")
     if succ_conf:
         ax.axvline(np.mean(succ_conf), color="seagreen", linestyle="--", linewidth=1.5)
 
     ax2 = axes[1]
-    entropy_bins = np.linspace(0, 5, 25)
+    all_entropy = fail_entropy + succ_entropy
+    entropy_bins = np.linspace(min(all_entropy), max(all_entropy), 25) if all_entropy else np.linspace(0, 5, 25)
     ax2.hist(succ_entropy, bins=entropy_bins, alpha=0.6, color="seagreen", label=f"Success (n={len(succ_entropy)})", density=True)
     ax2.hist(fail_entropy, bins=entropy_bins, alpha=0.6, color="tomato", label=f"Failure (n={len(fail_entropy)})", density=True)
     ax2.set_xlabel("CLIP Entropy", fontsize=11)
@@ -260,6 +262,10 @@ def _plot_signal_distributions(records: list[dict], output_dir: str) -> str:
     ax2.set_title("CLIP Entropy: Failures vs Successes", fontsize=12)
     ax2.legend()
     ax2.grid(axis="y", alpha=0.3)
+    if fail_entropy:
+        ax2.axvline(np.mean(fail_entropy), color="tomato", linestyle="--", linewidth=1.5)
+    if succ_entropy:
+        ax2.axvline(np.mean(succ_entropy), color="seagreen", linestyle="--", linewidth=1.5)
 
     os.makedirs(os.path.join(output_dir, "plots"), exist_ok=True)
     path = os.path.join(output_dir, "plots", "distribution_confidence_entropy.png")

@@ -65,12 +65,12 @@
   "separation_tests": {
     "neighbourhood_purity": {
       "U": 2348.5,
-      "p": 2.4950328490657652e-05,
+      "p": 2.495032849065765e-05,
       "significant": true
     },
     "mean_neighbour_distance": {
       "U": 10032.0,
-      "p": 2.2665346782671425e-15,
+      "p": 2.2665346782671417e-15,
       "significant": true
     },
     "clip_confidence": {

@@ -54,9 +54,9 @@ retrieval_novel_n,1
 probe_best_layer,11
 probe_best_accuracy,0.6549671052631579
 probe_best_delta_vs_baseline,0.168
-geo_purity_p,2.4950328490657652e-05
+geo_purity_p,2.495032849065765e-05
 geo_purity_significant,True
-geo_distance_p,2.2665346782671425e-15
+geo_distance_p,2.2665346782671417e-15
 geo_confidence_p,0.8638633143932829
 total_images,1000
 failure_rate,0.478
