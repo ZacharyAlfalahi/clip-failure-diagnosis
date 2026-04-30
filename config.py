@@ -34,7 +34,6 @@ NOVELTY_THRESHOLD = 0.35              # below this → novel failure pool
 SUCCESS_POOL_MIN = 20                 # min successes before contrastive retrieval
 FAILURE_INDEX_PATH = "failure_vector.index"
 SUCCESS_INDEX_PATH = "success_vector.index"
-CONSENSUS_THRESHOLD = 0.70            # all models must exceed this for consensus
 SEVERITY_ESCALATION_THRESHOLD = 0.70  # severity above this escalates to human review
 
 
@@ -55,12 +54,8 @@ FRAGMENTATION_CAP = 5.0
 CLIP_ZERO_SHOT_FAIL_THRESHOLD = 0.25
 CLIP_HIGH_ENTROPY_THRESHOLD = 2.1
 CLIP_LOW_MARGIN_THRESHOLD = 0.02
-SAM_BOUNDARY_AMBIGUITY_THRESHOLD = 0.40
-SAM_NO_MASK_THRESHOLD = 0          # sam_mask_count == 0
 SPATIAL_SEMANTIC_THRESHOLD = 0.40  # clip_neighbourhood_purity below → inconsistent
-COVERAGE_RATIO_MAX = 10            # sam_mask_count / dino_count ratio above → inconsistent
 SCENE_CONSISTENCY_FAIL_THRESHOLD = 0.67  # score < this → failure candidate
-DINO_CROWDING_COUNT_THRESHOLD = 15      # DINO detection count above → CROWDING_FAILURE
 
 # ---------------------------------------------------------------------------
 # Interpretability config (added for CLIP representation analysis)

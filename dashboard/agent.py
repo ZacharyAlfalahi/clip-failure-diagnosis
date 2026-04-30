@@ -382,29 +382,17 @@ def compute_failure_severity(
 
     severity = failure_frequency × confidence_gap × impact_proxy
     All components normalised to [0, 1].
-    DINO low label agreement amplifies severity when available.
     """
     # failure_frequency: how many similar failures already exist
     frequency = min(failure_neighbour_count / max(max_failure_pool_size, 1), 1.0)
 
-    # confidence_gap: how far the weakest model is below the threshold
+    # confidence_gap: how far CLIP is below the threshold
     threshold = 0.50
-    clip_gap = max(0, threshold - signals.get("clip_confidence", 0.0)) / threshold
-    sam_gap = max(0, threshold - signals.get("sam_iou_score", 0.0)) / threshold
+    confidence_gap = max(0, threshold - signals.get("clip_confidence", 0.0)) / threshold
 
-    # DINO: low detection confidence widens the gap
-    dino_conf = signals.get("dino_detection_confidence")
-    dino_gap = max(0, threshold - dino_conf) / threshold if dino_conf is not None else 0.0
-
-    confidence_gap = max(clip_gap, sam_gap, dino_gap)
-
-    # impact_proxy: disagreement strength, amplified by low DINO label agreement
+    # impact_proxy: disagreement strength (CLIP neighbourhood consistency)
     disagree = signals.get("disagreement", {})
     impact = 1.0 - disagree.get("scene_consistency_score", 1.0)
-    dino_agreement = signals.get("dino_clip_label_agreement")
-    if dino_agreement is not None:
-        # Low label agreement (0.0) increases impact; full agreement (1.0) adds nothing
-        impact = min(1.0, impact + (1.0 - dino_agreement) * 0.2)
 
     raw = (
         SEV_W_FREQUENCY * frequency

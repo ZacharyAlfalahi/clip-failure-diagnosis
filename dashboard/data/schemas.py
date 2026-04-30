@@ -145,9 +145,8 @@ class Provenance(BaseModel):
 # ---------------------------------------------------------------------------
 
 class ModelSignalsModel(BaseModel):
-    """ Model confidence signals from CLIP, SAM, and GroundingDINO."""
+    """ CLIP confidence signals for a single image."""
 
-    # Tier 1 — CLIP
     clip_confidence: float = 0.0
     clip_entropy: float = 0.0
     clip_neighbourhood_purity: float = 0.0
@@ -155,39 +154,14 @@ class ModelSignalsModel(BaseModel):
     zero_shot_fail: bool = False
     clip_entropy_fail: bool = False
     clip_margin_fail: bool = False
-
-    # Tier 1 — SAM
-    sam_iou_score: float = 0.0
-    sam_stability_score: float = 0.0
-    sam_boundary_ambiguity: float = 0.0
-    no_mask_fail: bool = False
-
-    # Tier 1 — GroundingDINO
-    low_detection_confidence: bool = False
-
-    # Cross-model consistency
     spatial_semantic_consistency: float = 0.0
     spatial_semantic_inconsistent: bool = False
-    coverage_detection_consistency: float = 0.0
-    coverage_detection_inconsistent: bool = False
-    structure_embedding_inconsistent: bool = False
     scene_consistency_score: float = 0.0
-
-    # Tier 2 — CLIP/SAM (only for failure candidates)
     clip_retrieval_instability: Optional[float] = None
-    sam_prompt_sensitivity: Optional[float] = None
-    sam_fragmentation_index: Optional[float] = None
-
-    # Tier 2 — GroundingDINO (only for failure candidates)
-    dino_detection_confidence: Optional[float] = None
-    dino_detection_count: Optional[int] = None
-    dino_box_entropy: Optional[float] = None
-    dino_localization_stability: Optional[float] = None
-    dino_clip_label_agreement: Optional[float] = None
 
 
 class CrossModelDisagreementModel(BaseModel):
-    """ Tri-model scene consistency matrix."""
+    """ CLIP-derived scene consistency summary."""
 
     scene_consistency_score: float = 0.0
     all_model_consensus: bool = False
